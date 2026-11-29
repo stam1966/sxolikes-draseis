@@ -34,6 +34,10 @@ class SD_Map {
 	/** Φωτογραφίες των ελεγμένων τόπων: [κλειδί τόπου => [[att, credit, caption], …]]. */
 	const OPT_PHOTOS = 'sd_place_photos';
 	const PHOTOS_MAX = 6;
+	/** Οι δύο οδηγοί εκπαιδευτικού στα Πολυμέσα: [0 => οδηγός μελέτης, 1 => η τάξη και ο τόπος] => attachment id. */
+	const OPT_GUIDES = 'sd_guides';
+	const GUIDE_MAX  = 20971520; // 20 MB
+	const GUIDES     = array( 'Οδηγός μελέτης', 'Η τάξη και ο τόπος' );
 
 	private static $official = null;
 
@@ -180,10 +184,47 @@ class SD_Map {
 		);
 	}
 
-	/** Το PDF του οδηγού μελέτης για τον εκπαιδευτικό (κενό αν λείπει). */
+	/** Το αρχείο του οδηγού από τα Πολυμέσα (κενό αν δεν έχει ανέβει). */
 	public static function guide_file( $which = 0 ) {
-		$f = SD_DIR . 'assets/docs/' . ( 1 === (int) $which ? 'odigos-taxi.pdf' : 'odigos-ekpaideftikou.pdf' );
-		return file_exists( $f ) ? $f : '';
+		$all = get_option( self::OPT_GUIDES, array() );
+		$att = is_array( $all ) && ! empty( $all[ (int) $which ] ) ? (int) $all[ (int) $which ] : 0;
+		$f   = $att ? get_attached_file( $att ) : '';
+		return ( $f && file_exists( $f ) ) ? $f : '';
+	}
+
+	/** Ανέβασμα ή αντικατάσταση οδηγού (PDF) στα Πολυμέσα: μόνο η Διεύθυνση. */
+	private static function handle_guide() {
+		$back = SD_Frontend::url( 'xartis' ) . '#odigoi';
+		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση ανεβάζει τους οδηγούς.' ), $back );
+		}
+		$which = isset( $_POST['guide'] ) ? absint( $_POST['guide'] ) : 0;
+		if ( ! isset( self::GUIDES[ $which ] ) ) {
+			return array( new WP_Error( 'sd', 'Διαλέξτε οδηγό.' ), $back );
+		}
+		$size = isset( $_FILES['guide_pdf']['size'] ) ? (int) $_FILES['guide_pdf']['size'] : 0;
+		if ( $size <= 0 || $size > self::GUIDE_MAX ) {
+			return array( new WP_Error( 'sd', 'Το PDF πρέπει να είναι έως 20 MB.' ), $back );
+		}
+		$mimes = array( 'pdf' => 'application/pdf' );
+		$name  = isset( $_FILES['guide_pdf']['name'] ) ? sanitize_file_name( wp_unslash( $_FILES['guide_pdf']['name'] ) ) : '';
+		$check = wp_check_filetype( $name, $mimes );
+		if ( ! $check['type'] ) {
+			return array( new WP_Error( 'sd', 'Επιτρέπεται μόνο αρχείο PDF.' ), $back );
+		}
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		$att = media_handle_upload( 'guide_pdf', 0, array( 'post_title' => self::GUIDES[ $which ] . ' (οδηγός εκπαιδευτικού)' ), array( 'test_form' => false, 'mimes' => $mimes ) );
+		if ( is_wp_error( $att ) ) {
+			return array( new WP_Error( 'sd', 'Ο οδηγός δεν ανέβηκε: ' . $att->get_error_message() ), $back );
+		}
+		$all = get_option( self::OPT_GUIDES, array() );
+		$all = is_array( $all ) ? $all : array();
+		// Η παλιά έκδοση μένει στα Πολυμέσα· τη σβήνει η Διεύθυνση από εκεί αν θέλει.
+		$all[ $which ] = (int) $att;
+		update_option( self::OPT_GUIDES, $all, false );
+		return array( true, $back );
 	}
 
 	/** Οι φωτογραφίες που ανέβασε η Διεύθυνση για κάθε ελεγμένο τόπο. */
@@ -238,6 +279,9 @@ class SD_Map {
 
 	public static function handle( $do ) {
 		global $wpdb;
+		if ( 'guide_upload' === $do ) {
+			return self::handle_guide();
+		}
 		if ( in_array( $do, array( 'official_photo_add', 'official_photo_delete' ), true ) ) {
 			return self::handle_official_photo( $do );
 		}
@@ -584,7 +628,7 @@ class SD_Map {
 		echo '<h2>Χάρτης Τοπικής Ιστορίας και Γεωγραφίας</h2>';
 		echo '<p class="sd-help">Ελεγμένα δελτία τόπων (έλεγχος ' . esc_html( mysql2date( 'd/m/Y', self::official()['checked'] ?? '' ) ) . ') και τα σημεία που προσθέτουν οι τάξεις. Στην τάξη: «Προβολή» για μεγάλα γράμματα στον προβολέα, «Διαδρομές» για ξενάγηση βήμα-βήμα.</p>';
 		self::map_box( false, 'sd-map-app' );
-		echo '<section class="sd-card"><h3>Οδηγοί για τον εκπαιδευτικό</h3>';
+		echo '<section class="sd-card" id="odigoi"><h3>Οδηγοί για τον εκπαιδευτικό</h3>';
 		echo '<p class="sd-help">Μόνο για τους συνδεδεμένους εκπαιδευτικούς· δεν εμφανίζονται στον δημόσιο χάρτη.</p><p>';
 		if ( self::guide_file() ) {
 			echo '<a class="sd-button" href="' . esc_url( SD_Exports::url( 'meleti', 0 ) ) . '">Οδηγός μελέτης (PDF)</a> ';
@@ -593,7 +637,21 @@ class SD_Map {
 			echo '<a class="sd-button" href="' . esc_url( SD_Exports::url( 'meleti', 1 ) ) . '">Η τάξη και ο τόπος (PDF)</a> ';
 		}
 		echo '<a class="sd-button sd-small sd-quiet" href="' . esc_url( SD_Frontend::url( 'voitheia' ) . '#odigos-xartis' ) . '">Πώς δουλεύει ο χάρτης</a></p>';
-		echo '<p class="sd-help">Ο οδηγός μελέτης έχει όλες τις εποχές (Μύθοι, Αρχαιότητα, Βυζάντιο–Τουρκοκρατία, 1821, 1897, Κατοχή) και τη γεωγραφία του τόπου: πλαίσιο, χρονολόγιο, τόποι, τι είναι βέβαιο και τι συζητείται, ιδέες για την τάξη, πηγές.</p></section>';
+		echo '<p class="sd-help">Ο οδηγός μελέτης έχει όλες τις εποχές (Μύθοι, Αρχαιότητα, Βυζάντιο–Τουρκοκρατία, 1821, 1897, Κατοχή) και τη γεωγραφία του τόπου: πλαίσιο, χρονολόγιο, τόποι, τι είναι βέβαιο και τι συζητείται, ιδέες για την τάξη, πηγές. Ο οδηγός «Η τάξη και ο τόπος» έχει τα δελτία των τόπων, σύνδεση με τα μαθήματα, project και διαδρομές.</p>';
+		if ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			echo '<form method="post" enctype="multipart/form-data" class="sd-form">';
+			wp_nonce_field( SD_Frontend::NONCE );
+			echo '<input type="hidden" name="sd_do" value="guide_upload">';
+			echo '<p class="sd-help">Διεύθυνση: οι οδηγοί φυλάσσονται στα Πολυμέσα του ιστότοπου. Ανεβάστε εδώ το PDF για πρώτη φορά ή για να αντικαταστήσετε την παλιά έκδοση.</p>';
+			echo '<label class="sd-block">Οδηγός <select name="guide">';
+			foreach ( self::GUIDES as $i => $g ) {
+				echo '<option value="' . (int) $i . '">' . esc_html( $g ) . ( self::guide_file( $i ) ? '' : ' (δεν έχει ανέβει)' ) . '</option>';
+			}
+			echo '</select></label>';
+			echo '<label class="sd-block">Αρχείο PDF <input type="file" name="guide_pdf" accept="application/pdf" required></label>';
+			echo '<p><button class="sd-button sd-small" type="submit">Ανέβασμα στα Πολυμέσα</button></p></form>';
+		}
+		echo '</section>';
 		if ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
 			echo '<p><a class="sd-button sd-small sd-quiet" href="' . esc_url( SD_Frontend::url( 'xartis', array( 'fotografies' => 1 ) ) ) . '">Φωτογραφίες των ελεγμένων τόπων</a></p>';
 		}
