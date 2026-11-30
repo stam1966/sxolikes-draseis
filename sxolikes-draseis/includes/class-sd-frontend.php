@@ -315,6 +315,19 @@ class SD_Frontend {
 		return $h . '</div>';
 	}
 
+	/**
+	 * Μπάρα που μένει πάνω στην οθόνη όσο ένα έντυπο δεν έχει υποβληθεί οριστικά.
+	 * $status: proxeiro ή epistrafike. $anchor: το #id της ενότητας υποβολής.
+	 */
+	public static function draft_bar( $what, $status, $anchor = 'ypovoli' ) {
+		if ( ! in_array( $status, array( 'proxeiro', 'epistrafike', '' ), true ) ) {
+			return;
+		}
+		$fix = 'epistrafike' === $status;
+		echo '<div class="sd-draft-bar' . ( $fix ? ' is-fix' : '' ) . '" role="status"><p><strong>' . ( $fix ? 'Επιστράφηκε για διόρθωση: δεν έχει ξαναυποβληθεί.' : 'Δεν έχει υποβληθεί ακόμη.' ) . '</strong> ' . esc_html( $what ) . ' αποθηκεύεται ως πρόχειρο. Η Διεύθυνση το βλέπει μόνο μετά την <strong>οριστική υποβολή</strong>.</p>';
+		echo '<a class="sd-button sd-small" href="#' . esc_attr( $anchor ) . '">Πάω στην οριστική υποβολή ↓</a></div>';
+	}
+
 	private static function login_box() {
 		$html  = '<div class="sd-login-wrap"><div class="sd-app sd-login"><div class="sd-login-card">' . self::logo_html();
 		$html .= '<h2>Καλώς ήρθατε</h2><p class="sd-login-sub">Σχολικές Δράσεις · ' . esc_html( self::school_name() ) . '</p>';
@@ -328,6 +341,8 @@ class SD_Frontend {
 				'label_log_in'   => 'Σύνδεση',
 			)
 		);
+		// Κουμπί «Εμφάνιση» δίπλα στον κωδικό.
+		$html .= '<script>(function(){var p=document.getElementById("user_pass");if(!p){return;}var b=document.createElement("button");b.type="button";b.className="sd-pass-toggle";b.textContent="Εμφάνιση";b.setAttribute("aria-pressed","false");b.addEventListener("click",function(){var s=p.type==="password";p.type=s?"text":"password";b.textContent=s?"Απόκρυψη":"Εμφάνιση";b.setAttribute("aria-pressed",s?"true":"false");p.focus();});var w=document.createElement("span");w.className="sd-pass-wrap";p.parentNode.insertBefore(w,p);w.appendChild(p);w.appendChild(b);})();</script>';
 		$html .= '<p class="sd-login-links"><a href="' . esc_url( wp_lostpassword_url( SD_Install::app_url() ) ) . '">Ξεχάσατε τον κωδικό σας;</a></p>';
 		$html .= '<p class="sd-login-note">Μόνο για τους εκπαιδευτικούς του σχολείου. Τον λογαριασμό τον δημιουργεί η Διεύθυνση.</p></div></div></div>';
 		return $html;
@@ -528,8 +543,9 @@ class SD_Frontend {
 			echo '</details>';
 		}
 
-		// Τα Σχέδια Δράσης του σχολείου, σε σύντομη λίστα.
-		echo '<section class="sd-card"><h3>Σχέδια Δράσης του σχολείου</h3>';
+		// Τα Σχέδια Δράσης που βλέπει ο χρήστης, σε σύντομη λίστα.
+		$plans = SD_Plans::visible( $plans );
+		echo '<section class="sd-card"><h3>' . ( current_user_can( SD_Roles::CAP_REVIEW ) ? 'Σχέδια Δράσης του σχολείου' : 'Τα Σχέδια Δράσης σας' ) . '</h3>';
 		if ( $plans ) {
 			echo '<ul class="sd-list">';
 			foreach ( $plans as $p ) {
@@ -538,7 +554,7 @@ class SD_Frontend {
 			}
 			echo '</ul>';
 		} else {
-			echo '<p>Δεν έχουν καταχωριστεί ακόμη Σχέδια Δράσης.</p>';
+			echo '<p>' . ( current_user_can( SD_Roles::CAP_REVIEW ) ? 'Δεν έχουν καταχωριστεί ακόμη Σχέδια Δράσης.' : 'Δεν συντονίζετε ούτε είστε μέλος σε Σχέδιο Δράσης.' ) . '</p>';
 		}
 		echo '</section>';
 	}

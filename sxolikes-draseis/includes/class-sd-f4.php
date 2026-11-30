@@ -253,7 +253,7 @@ class SD_F4 {
 
 		// f4_review
 		if ( ! current_user_can( SD_Roles::CAP_REVIEW ) ) {
-			return array( new WP_Error( 'sd', 'Μόνο η Επιτροπή και η Διεύθυνση ελέγχουν τα έντυπα.' ), $back );
+			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση ελέγχει τα έντυπα.' ), $back );
 		}
 		if ( ! $f || ! in_array( $f->status, array( 'ypovlithike', 'elegxthike' ), true ) ) {
 			return array( new WP_Error( 'sd', 'Το έντυπο δεν έχει υποβληθεί.' ), $back );

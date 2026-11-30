@@ -1006,3 +1006,35 @@
 	openHash();
 	window.addEventListener( 'hashchange', openHash );
 }() );
+
+/* Λίστα με «Άλλο»: εμφανίζει το πεδίο περιγραφής όταν διαλέγεται το «Άλλο». */
+(function () {
+	function sync(sel) {
+		var box = document.getElementById(sel.getAttribute('data-sd-other'));
+		if (!box) { return; }
+		var other = sel.value === '__allo__';
+		box.hidden = !other;
+		if (other) { box.focus(); }
+	}
+	document.addEventListener('change', function (e) {
+		if (e.target && e.target.matches && e.target.matches('select[data-sd-other]')) { sync(e.target); }
+	});
+})();
+
+/* Έντυπο 3: στα «άλλα τμήματα» δεν φαίνεται το τμήμα που επιλέχθηκε ως κύριο. */
+(function () {
+	function sync(sel) {
+		var form = sel.form;
+		if (!form) { return; }
+		form.querySelectorAll('input[name="extra_classes[]"]').forEach(function (cb) {
+			var same = cb.value === sel.value;
+			cb.disabled = same;
+			if (same) { cb.checked = false; }
+			if (cb.parentNode) { cb.parentNode.hidden = same; }
+		});
+	}
+	document.querySelectorAll('form[data-sd-req] select[name="class_id"]').forEach(function (sel) {
+		sync(sel);
+		sel.addEventListener('change', function () { sync(sel); });
+	});
+})();

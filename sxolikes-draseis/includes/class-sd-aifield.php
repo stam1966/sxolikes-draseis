@@ -349,7 +349,7 @@ class SD_AiField {
 			case 'f3':
 				$r     = SD_Requests::get( $id );
 				$class = $r ? SD_Data::get_class( $r->class_id ) : null;
-				if ( ! $r || ! $class || ! SD_Requests::can_view( $class ) ) {
+				if ( ! $r || ! $class || ! SD_Requests::can_view( $class, $r ) ) {
 					break;
 				}
 				list( $head, $body ) = SD_Requests::rows( $r, $class );

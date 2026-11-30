@@ -103,9 +103,9 @@ class SD_Notify {
 	public static function why_not( $submitter, $class_id ) {
 		$me = get_current_user_id();
 		if ( (int) $submitter === $me || ( $class_id && SD_Workshops::is_class_teacher( $class_id, $me ) ) ) {
-			return 'Δεν ελέγχετε δικό σας έντυπο ή έντυπο τμήματός σας· τον έλεγχο κάνει άλλο μέλος της Επιτροπής ή η Διεύθυνση.';
+			return 'Δεν ελέγχετε δικό σας έντυπο ή έντυπο τμήματός σας· τον έλεγχο κάνει άλλος χρήστης της Διεύθυνσης.';
 		}
-		return 'Το έντυπο υποβλήθηκε από μέλος της Επιτροπής ή της Διεύθυνσης· τον οριστικό έλεγχο κάνει η Διεύθυνση.';
+		return 'Το έντυπο υποβλήθηκε από χρήστη της Διεύθυνσης· τον έλεγχο κάνει άλλος χρήστης της Διεύθυνσης.';
 	}
 
 	/** Για τις οθόνες: true αν ο χρήστης βλέπει το πλαίσιο ελέγχου· αλλιώς τυπώνει γιατί όχι. */
@@ -123,7 +123,13 @@ class SD_Notify {
 	private static function reviewers( $submitter, $class_id, $manage_only = false ) {
 		$out = array();
 		foreach ( SD_Roles::people() as $u ) {
-			if ( $manage_only ? ( user_can( $u, SD_Roles::CAP_MANAGE ) && (int) $u->ID !== (int) $submitter ) : self::may_review( $submitter, $class_id, $u->ID ) ) {
+			if ( 'visits' === $manage_only ) {
+				// Επισκέψεις: η Επιτροπή (οργάνωση) και η Διεύθυνση (πράξη Συλλόγου).
+				$ok = user_can( $u, SD_Roles::CAP_VISITS ) && (int) $u->ID !== (int) $submitter;
+			} else {
+				$ok = $manage_only ? ( user_can( $u, SD_Roles::CAP_MANAGE ) && (int) $u->ID !== (int) $submitter ) : self::may_review( $submitter, $class_id, $u->ID );
+			}
+			if ( $ok ) {
 				$out[ $u->ID ] = $u;
 			}
 		}
@@ -250,6 +256,17 @@ class SD_Notify {
 					$when  = $left > 1 ? 'σε ' . $left . ' ημέρες' : ( 1 === $left ? 'αύριο' : 'σήμερα' );
 					$out[] = '• Τμήμα ' . SD_Data::class_label( $c ) . ' – ' . $s['title'] . ': προθεσμία ' . mysql2date( 'd/m/Y', $s['deadline'] ) . ' (' . $when . ')' . ( 'fix' === $s['state'] ? ', έχει επιστραφεί για διόρθωση' : '' ) . "\n  " . $s['url'];
 				}
+			}
+		}
+		// Αιτήματα επίσκεψης που έμειναν πρόχειρα: υπενθύμιση με βάση την εσωτερική προθεσμία (10 εργάσιμες ≈ 14 ημέρες πριν).
+		global $wpdb;
+		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . SD_Requests::t() . " WHERE year_id = %d AND status IN ('proxeiro','epistrafike') AND event_date IS NOT NULL", $year->id ) ) as $r ) {
+			if ( (int) $r->owner_id !== (int) $user_id && (int) $r->leader_id !== (int) $user_id ) {
+				continue;
+			}
+			$left = (int) round( ( strtotime( $r->event_date . ' -14 days' ) - $today ) / DAY_IN_SECONDS );
+			if ( in_array( $left, $days, true ) ) {
+				$out[] = '• Αίτημα επίσκεψης/φορέα (' . ( $r->destination ? $r->destination : $r->b_person ) . ', ' . mysql2date( 'd/m/Y', $r->event_date ) . '): δεν έχει γίνει ακόμη οριστική υποβολή. Ανοίξτε το και πατήστε «Προεπισκόπηση και οριστική υποβολή».' . "\n  " . SD_Frontend::url( 'aitimata', array( 'id' => $r->id ) );
 			}
 		}
 		foreach ( SD_Plans::plans( $year->id ) as $p ) {

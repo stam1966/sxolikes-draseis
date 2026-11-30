@@ -254,7 +254,7 @@ class SD_Workshops {
 
 		if ( 'f1a_review' === $do ) {
 			if ( ! current_user_can( SD_Roles::CAP_REVIEW ) ) {
-				return array( new WP_Error( 'sd', 'Μόνο η Επιτροπή και η Διεύθυνση ελέγχουν τα έντυπα.' ), $back );
+				return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση ελέγχει τα έντυπα.' ), $back );
 			}
 			if ( ! $form || ! in_array( $form->status, array( 'ypovlithike', 'elegxthike' ), true ) ) {
 				return array( new WP_Error( 'sd', 'Το έντυπο δεν έχει υποβληθεί.' ), $back );
@@ -497,6 +497,9 @@ class SD_Workshops {
 			$map[ $c ] = self::class_subtheme( $class, $c );
 		}
 
+		if ( $edit ) {
+			SD_Frontend::draft_bar( 'Το Έντυπο 1Α', $form ? $form->status : '' );
+		}
 		foreach ( $units as $n => $u ) {
 			echo '<section class="sd-card sd-unit" id="enotita-' . (int) $n . '"><h3>' . esc_html( self::UNITS[ $n ] ) . '</h3>';
 			if ( $edit ) {
@@ -508,14 +511,14 @@ class SD_Workshops {
 		}
 
 		if ( $edit && ( ! $form || in_array( $form->status, array( 'proxeiro', 'epistrafike' ), true ) ) ) {
-			echo '<section class="sd-card"><h3>Υποβολή</h3>';
+			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Οριστική υποβολή</h3>';
 			if ( self::has_errors( $issues ) ) {
 				echo '<p>Η υποβολή γίνεται όταν διορθωθούν οι ελλείψεις του ελέγχου.</p>';
 			} else {
 				SD_Frontend::form_open( 'f1a_submit' );
 				echo '<input type="hidden" name="class_id" value="' . (int) $class->id . '">';
-				echo '<p>Μετά την υποβολή το έντυπο κλειδώνει. Αν χρειαστεί διόρθωση, η Επιτροπή ή η Διεύθυνση θα το επιστρέψει.</p>';
-				echo '<button class="sd-button" type="submit">Υποβολή στη Διεύθυνση</button></form>';
+				echo '<p>Μετά την υποβολή το έντυπο κλειδώνει. Αν χρειαστεί διόρθωση, η Διεύθυνση θα το επιστρέψει.</p>';
+				echo '<button class="sd-button" type="submit" onclick="return confirm(\'Οριστική υποβολή του Εντύπου 1Α; Μετά κλειδώνει μέχρι τον έλεγχο.\');">Οριστική υποβολή στη Διεύθυνση</button></form>';
 			}
 			echo '</section>';
 		}

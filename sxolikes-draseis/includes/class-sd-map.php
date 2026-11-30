@@ -391,7 +391,7 @@ class SD_Map {
 
 		if ( 'place_review' === $do ) {
 			if ( ! current_user_can( SD_Roles::CAP_REVIEW ) ) {
-				return array( new WP_Error( 'sd', 'Μόνο η Επιτροπή και η Διεύθυνση εγκρίνουν σημεία.' ), $back );
+				return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση εγκρίνει σημεία.' ), $back );
 			}
 			if ( ! $place || 'ypovlithike' !== $place->status ) {
 				return array( new WP_Error( 'sd', 'Το σημείο δεν έχει υποβληθεί.' ), $back );
@@ -754,7 +754,7 @@ class SD_Map {
 		}
 
 		if ( $place && $review && 'ypovlithike' === $place->status && SD_Notify::review_gate( 0, (int) $place->class_id, $place->status ) ) {
-			echo '<section class="sd-card"><h3>Έγκριση από Επιτροπή / Διεύθυνση</h3><p class="sd-help">Ελέγξτε ότι η πληροφορία έχει πηγή, ότι μύθος και ιστορία είναι χωριστά και ότι η φωτογραφία δεν δείχνει πρόσωπα μαθητών.</p>';
+			echo '<section class="sd-card"><h3>Έγκριση από τη Διεύθυνση</h3><p class="sd-help">Ελέγξτε ότι η πληροφορία έχει πηγή, ότι μύθος και ιστορία είναι χωριστά και ότι η φωτογραφία δεν δείχνει πρόσωπα μαθητών.</p>';
 			SD_Frontend::form_open( 'place_review' );
 			echo '<input type="hidden" name="place_id" value="' . (int) $place->id . '">';
 			echo '<label class="sd-block">Σχόλια (υποχρεωτικά για επιστροφή)<textarea name="review_note" rows="3">' . esc_textarea( $place->review_note ) . '</textarea></label>';

@@ -385,7 +385,7 @@ class SD_Citizen {
 
 		if ( 'dep_review' === $do ) {
 			if ( ! current_user_can( SD_Roles::CAP_REVIEW ) ) {
-				return array( new WP_Error( 'sd', 'Μόνο η Επιτροπή και η Διεύθυνση ελέγχουν τα έντυπα.' ), $back );
+				return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση ελέγχει τα έντυπα.' ), $back );
 			}
 			if ( ! in_array( $dep->status, array( 'ypovlithike', 'elegxthike' ), true ) ) {
 				return array( new WP_Error( 'sd', 'Το έντυπο δεν έχει υποβληθεί.' ), $back );
@@ -657,6 +657,7 @@ class SD_Citizen {
 		}
 
 		if ( $edit ) {
+			SD_Frontend::draft_bar( 'Το Έντυπο 2', $dep->status );
 			SD_Frontend::form_open( 'dep_save', ' data-stepper data-autosave="full"' );
 			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '">';
 		} else {
@@ -785,12 +786,12 @@ class SD_Citizen {
 		echo '</form>';
 
 		if ( $edit && in_array( $dep->status, array( 'proxeiro', 'epistrafike' ), true ) ) {
-			echo '<section class="sd-card"><h3>Υποβολή</h3>';
+			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Οριστική υποβολή</h3>';
 			if ( self::has_errors( $issues ) ) {
 				echo '<p>Η υποβολή γίνεται όταν διορθωθούν οι ελλείψεις του ελέγχου (αποθηκεύστε πρώτα).</p>';
 			} else {
 				SD_Frontend::form_open( 'dep_submit' );
-				echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><p>Μετά την υποβολή το έντυπο κλειδώνει μέχρι τον έλεγχο.</p><button class="sd-button" type="submit">Υποβολή στη Διεύθυνση</button></form>';
+				echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><p>Μετά την υποβολή το έντυπο κλειδώνει μέχρι τον έλεγχο.</p><button class="sd-button" type="submit" onclick="return confirm(\'Οριστική υποβολή του Εντύπου 2; Μετά κλειδώνει μέχρι τον έλεγχο.\');">Οριστική υποβολή στη Διεύθυνση</button></form>';
 			}
 			if ( 'proxeiro' === $dep->status || current_user_can( SD_Roles::CAP_MANAGE ) ) {
 				SD_Frontend::form_open( 'dep_delete' );

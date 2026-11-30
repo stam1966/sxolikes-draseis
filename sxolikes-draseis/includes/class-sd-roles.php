@@ -17,6 +17,8 @@ class SD_Roles {
 	const CAP_ACCESS = 'sd_access';
 	/** Προβολή όλων των καταθέσεων, σχόλια, επιστροφή για διόρθωση. */
 	const CAP_REVIEW = 'sd_review';
+	/** Οργάνωση επισκέψεων και φορέων (Έντυπο 3): η Επιτροπή και η Διεύθυνση. */
+	const CAP_VISITS = 'sd_visits';
 	/** Σχολικό έτος, τάξεις, Σχέδια Δράσης, πράξεις, ρυθμίσεις. */
 	const CAP_MANAGE = 'sd_manage';
 
@@ -28,11 +30,12 @@ class SD_Roles {
 			),
 			'sd_epitropi'      => array(
 				'label' => 'Επιτροπή',
-				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW ),
+				// Η Επιτροπή αφορά μόνο την οργάνωση των επισκέψεων και των φορέων.
+				'caps'  => array( self::CAP_ACCESS, self::CAP_VISITS ),
 			),
 			'sd_diefthynsi'    => array(
 				'label' => 'Διεύθυνση',
-				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_MANAGE ),
+				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE ),
 			),
 		);
 	}
@@ -48,7 +51,7 @@ class SD_Roles {
 		}
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
-			foreach ( array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_MANAGE ) as $cap ) {
+			foreach ( array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE ) as $cap ) {
 				$admin->add_cap( $cap );
 			}
 		}

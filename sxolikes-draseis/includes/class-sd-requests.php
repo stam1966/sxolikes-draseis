@@ -113,6 +113,9 @@ class SD_Requests {
 			if ( '' === $r->a_kind ) {
 				$m[] = 'είδος επίσκεψης';
 			}
+			if ( ! (int) $r->leader_id ) {
+				$m[] = 'επικεφαλής εκπαιδευτικός';
+			}
 		} else {
 			foreach ( array( 'b_person' => 'ονοματεπώνυμο / φορέας', 'event_date' => 'ημερομηνία', 'b_topic' => 'θέμα παρουσίασης', 'b_link' => 'σύνδεση με τη δράση' ) as $f => $l ) {
 				if ( '' === trim( (string) $r->$f ) ) {
@@ -133,8 +136,66 @@ class SD_Requests {
 		return $m;
 	}
 
-	public static function can_view( $class ) {
-		return current_user_can( SD_Roles::CAP_REVIEW ) || SD_Workshops::is_class_teacher( $class->id );
+	/** Τα επιπλέον τμήματα που συμμετέχουν (ids). */
+	public static function extra_ids( $r ) {
+		return $r && '' !== (string) $r->extra_classes ? array_values( array_filter( array_map( 'intval', explode( ',', $r->extra_classes ) ) ) ) : array();
+	}
+
+	/** Οι συνοδοί εκπαιδευτικοί (user ids). */
+	public static function escort_ids( $r ) {
+		return $r && '' !== (string) $r->escort_ids ? array_values( array_filter( array_map( 'intval', explode( ',', $r->escort_ids ) ) ) ) : array();
+	}
+
+	/** Αφορά το αίτημα τον χρήστη; (τμήμα του, επιπλέον τμήμα του, επικεφαλής, συνοδός, συντάκτης) */
+	public static function involves( $r, $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $r ) {
+			return false;
+		}
+		if ( (int) $r->owner_id === $user_id || (int) $r->leader_id === $user_id || in_array( $user_id, self::escort_ids( $r ), true ) ) {
+			return true;
+		}
+		foreach ( array_merge( array( (int) $r->class_id ), self::extra_ids( $r ) ) as $cid ) {
+			if ( SD_Workshops::is_class_teacher( $cid, $user_id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Βλέπει το αίτημα: η Επιτροπή και η Διεύθυνση (οργάνωση επισκέψεων) ή όποιος εμπλέκεται. */
+	public static function can_view( $class, $r = null ) {
+		return current_user_can( SD_Roles::CAP_VISITS ) || ( $class && SD_Workshops::is_class_teacher( $class->id ) ) || self::involves( $r );
+	}
+
+	/** Όλα τα τμήματα του αιτήματος, ως κείμενο. */
+	public static function classes_label( $r ) {
+		$out = array();
+		foreach ( array_merge( array( (int) $r->class_id ), self::extra_ids( $r ) ) as $cid ) {
+			$c = SD_Data::get_class( $cid );
+			if ( $c ) {
+				$out[] = SD_Data::class_label( $c );
+			}
+		}
+		return implode( ', ', $out );
+	}
+
+	/** Επιλογές για «Εντάσσεται σε: Εργαστήρια Δεξιοτήτων» από το 1Α και τις θεματικές του τμήματος. */
+	public static function workshop_options( $class ) {
+		$out = array();
+		if ( ! $class ) {
+			return $out;
+		}
+		$form = SD_Workshops::form_of_class( $class->id );
+		foreach ( SD_Workshops::units( $form ) as $n => $u ) {
+			if ( '' !== trim( (string) $u->title ) ) {
+				$out[] = $n . 'η ενότητα: ' . trim( $u->title ) . ( $u->cycle ? ' (' . ( SD_Workshops::CYCLES[ (int) $u->cycle ] ?? '' ) . ')' : '' );
+			}
+		}
+		foreach ( SD_Workshops::CYCLES as $k => $l ) {
+			$out[] = 'Θεματική ' . $k . ': ' . $l . ' – ' . SD_Workshops::class_subtheme( $class, $k );
+		}
+		return array_values( array_unique( $out ) );
 	}
 
 	public static function can_edit( $class, $r ) {
@@ -142,7 +203,8 @@ class SD_Requests {
 			return true;
 		}
 		$status = $r ? $r->status : 'proxeiro';
-		return $class && SD_Workshops::is_class_teacher( $class->id ) && in_array( $status, array( 'proxeiro', 'epistrafike' ), true );
+		$mine   = ( $class && SD_Workshops::is_class_teacher( $class->id ) ) || ( $r && ( (int) $r->owner_id === get_current_user_id() || (int) $r->leader_id === get_current_user_id() ) );
+		return $mine && in_array( $status, array( 'proxeiro', 'epistrafike' ), true );
 	}
 
 	/* =================== Ενέργειες =================== */
@@ -199,13 +261,38 @@ class SD_Requests {
 			if ( ! $plan || (int) $plan->year_id !== (int) $class->year_id ) {
 				$plan_id = 0;
 			}
-			$total = isset( $_POST['students_total'] ) ? min( 99, absint( $_POST['students_total'] ) ) : 0;
-			$part  = isset( $_POST['students_part'] ) ? min( 99, absint( $_POST['students_part'] ) ) : 0;
+			$total = isset( $_POST['students_total'] ) ? min( 250, absint( $_POST['students_total'] ) ) : 0;
+			$part  = isset( $_POST['students_part'] ) ? min( 250, absint( $_POST['students_part'] ) ) : 0;
+			// Εργαστήρια: από τη λίστα ή «Άλλο» με περιγραφή.
+			$erg = self::text( 'link_ergastiria', 200, false );
+			if ( '__allo__' === $erg ) {
+				$other = self::text( 'link_ergastiria_other', 180, false );
+				$erg   = '' !== $other ? 'Άλλο: ' . $other : '';
+			}
+			// Επιπλέον τμήματα της ίδιας χρονιάς.
+			$extra = array();
+			foreach ( isset( $_POST['extra_classes'] ) && is_array( $_POST['extra_classes'] ) ? array_map( 'absint', wp_unslash( $_POST['extra_classes'] ) ) : array() as $cid ) { // phpcs:ignore WordPress.Security
+				$c = SD_Data::get_class( $cid );
+				if ( $c && (int) $c->year_id === (int) $class->year_id && (int) $c->id !== (int) $class->id ) {
+					$extra[] = (int) $c->id;
+				}
+			}
+			// Συνοδοί και επικεφαλής: εκπαιδευτικοί της εφαρμογής.
+			$people = array_map( 'intval', wp_list_pluck( SD_Roles::people(), 'ID' ) );
+			$esc    = array_values( array_intersect( $people, isset( $_POST['escort_ids'] ) && is_array( $_POST['escort_ids'] ) ? array_map( 'absint', wp_unslash( $_POST['escort_ids'] ) ) : array() ) ); // phpcs:ignore WordPress.Security
+			$leader = isset( $_POST['leader_id'] ) ? absint( $_POST['leader_id'] ) : 0;
+			$leader = in_array( $leader, $people, true ) ? $leader : 0;
+			if ( $leader && ! in_array( $leader, $esc, true ) ) {
+				array_unshift( $esc, $leader );
+			}
 
 			$data = array(
 				'part'            => ( isset( $_POST['part'] ) && 'B' === $_POST['part'] ) ? 'B' : 'A',
 				'link_kinds'      => implode( ',', $links ),
-				'link_ergastiria' => self::text( 'link_ergastiria', 200, false ),
+				'link_ergastiria' => $erg,
+				'extra_classes'   => implode( ',', array_unique( $extra ) ),
+				'escort_ids'      => implode( ',', array_unique( $esc ) ),
+				'leader_id'       => $leader,
 				'citizen_id'      => $citizen_id,
 				'plan_id'         => $plan_id,
 				'link_mathima'    => self::text( 'link_mathima', 200, false ),
@@ -218,7 +305,7 @@ class SD_Requests {
 				'transport'       => self::key( 'transport', self::TRANSPORT ),
 				'transport_other' => self::text( 'transport_other', 200, false ),
 				'students_total'  => $total,
-				'students_part'   => min( $part, $total ? $total : 99 ),
+				'students_part'   => min( $part, $total ? $total : 250 ),
 				'escorts'         => self::text( 'escorts', 500 ),
 				'purpose'         => self::text( 'purpose' ),
 				'b_person'        => self::text( 'b_person', 255, false ),
@@ -266,7 +353,7 @@ class SD_Requests {
 				),
 				array( 'id' => $r->id )
 			);
-			SD_Notify::submitted( 'Αίτημα επίσκεψης ή φορέα (Έντυπο 3) · τμήμα ' . SD_Data::class_label( $class ), $class->id, $back, true );
+			SD_Notify::submitted( 'Αίτημα επίσκεψης ή φορέα (Έντυπο 3) · τμήμα ' . self::classes_label( $r ), $class->id, $back, 'visits' );
 			return array( true, $back );
 		}
 
@@ -335,6 +422,8 @@ class SD_Requests {
 	public static function render() {
 		if ( isset( $_GET['print'] ) ) {
 			self::render_print( absint( $_GET['print'] ) );
+		} elseif ( isset( $_GET['elegxos'] ) ) {
+			self::render_check( absint( $_GET['elegxos'] ) );
 		} elseif ( isset( $_GET['id'] ) || isset( $_GET['nea'] ) ) {
 			self::render_form( isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0 );
 		} else {
@@ -349,7 +438,7 @@ class SD_Requests {
 		if ( ! $year ) {
 			return;
 		}
-		$review  = current_user_can( SD_Roles::CAP_REVIEW );
+		$review  = current_user_can( SD_Roles::CAP_VISITS );
 		$mine    = array();
 		foreach ( SD_Data::classes_of_user( get_current_user_id(), $year->id ) as $c ) {
 			$mine[ (int) $c->id ] = true;
@@ -360,7 +449,7 @@ class SD_Requests {
 		}
 		$rows = array();
 		foreach ( self::of_year( $year->id ) as $r ) {
-			if ( $review || isset( $mine[ (int) $r->class_id ] ) ) {
+			if ( $review || isset( $mine[ (int) $r->class_id ] ) || self::involves( $r ) ) {
 				$rows[] = $r;
 			}
 		}
@@ -373,7 +462,7 @@ class SD_Requests {
 			$c    = SD_Data::get_class( $r->class_id );
 			$what = 'A' === $r->part ? $r->destination : $r->b_person;
 			$warn = self::warnings( $r );
-			echo '<tr><td>' . esc_html( $r->event_date ? mysql2date( 'd/m/Y', $r->event_date ) : '—' ) . '</td><td>' . esc_html( $c ? SD_Data::class_label( $c ) : '' ) . '</td><td>' . ( 'A' === $r->part ? 'Α · επίσκεψη' : 'Β · φορέας στο σχολείο' ) . '</td>';
+			echo '<tr><td>' . esc_html( $r->event_date ? mysql2date( 'd/m/Y', $r->event_date ) : '—' ) . '</td><td>' . esc_html( $c ? self::classes_label( $r ) : '' ) . '</td><td>' . ( 'A' === $r->part ? 'Α · επίσκεψη' : 'Β · φορέας στο σχολείο' ) . '</td>';
 			echo '<td><a href="' . esc_url( SD_Frontend::url( 'aitimata', array( 'id' => $r->id ) ) ) . '">' . esc_html( $what ? $what : '(χωρίς τίτλο)' ) . '</a></td><td>' . self::badge( $r->status ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<td>' . ( $warn && 'egkrithike' !== $r->status ? '<span class="sd-badge sd-badge-warn">' . esc_html( count( $warn ) . ' προειδοποίηση' . ( count( $warn ) > 1 ? 'εις' : '' ) ) . '</span>' : '' ) . '</td></tr>';
 		}
@@ -388,7 +477,7 @@ class SD_Requests {
 			return;
 		}
 		$class = $r ? SD_Data::get_class( $r->class_id ) : null;
-		if ( $r && ( ! $class || ! self::can_view( $class ) ) ) {
+		if ( $r && ( ! $class || ! self::can_view( $class, $r ) ) ) {
 			echo '<p class="sd-notice sd-error">Δεν έχετε πρόσβαση σε αυτό το αίτημα.</p>';
 			return;
 		}
@@ -405,7 +494,7 @@ class SD_Requests {
 		}
 		echo '</p><h2>Έντυπο 3 · ' . ( $r ? esc_html( 'A' === $r->part ? $r->destination : $r->b_person ) : 'Νέο αίτημα' ) . '</h2>';
 		if ( $r ) {
-			echo '<p>' . self::badge( $r->status ) . ' · Τμήμα ' . esc_html( SD_Data::class_label( $class ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<p>' . self::badge( $r->status ) . ' · Τμήμα ' . esc_html( self::classes_label( $r ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			if ( $r->review_note && in_array( $r->status, array( 'epistrafike', 'egkrithike' ), true ) ) {
 				echo '<p class="sd-notice ' . ( 'epistrafike' === $r->status ? 'sd-error' : 'sd-ok' ) . '"><strong>Σχόλια Διεύθυνσης:</strong> ' . esc_html( $r->review_note ) . '</p>';
 			}
@@ -418,6 +507,9 @@ class SD_Requests {
 		}
 
 		if ( $edit ) {
+			if ( $r ) {
+				SD_Frontend::draft_bar( 'Το αίτημα', $r->status );
+			}
 			self::edit_form( $r, $classes, $year );
 		} else {
 			self::view( $r, $class );
@@ -470,7 +562,18 @@ class SD_Requests {
 		}
 		echo '<fieldset><legend>Τι αφορά το αίτημα</legend><label class="sd-inline"><input type="radio" name="part" value="A"' . checked( $part, 'A', false ) . '> Μέρος Α · Εκπαιδευτική δράση εκτός σχολείου</label><br><label class="sd-inline"><input type="radio" name="part" value="B"' . checked( $part, 'B', false ) . '> Μέρος Β · Φορέας ή ομιλητής στο σχολείο</label></fieldset>';
 		echo '<fieldset><legend>Εντάσσεται σε</legend>';
-		echo '<label class="sd-inline"><input type="checkbox" name="link_kinds[]" value="ergastiria"' . checked( in_array( 'ergastiria', $links, true ), true, false ) . '> Εργαστήρια Δεξιοτήτων:</label> <input name="link_ergastiria" size="34" value="' . esc_attr( $v( 'link_ergastiria' ) ) . '" placeholder="ενότητα / πρόγραμμα"><br>';
+		$wopts = self::workshop_options( $r ? SD_Data::get_class( $r->class_id ) : $classes[0] );
+		$wcur  = $v( 'link_ergastiria' );
+		$wall  = 0 === mb_strpos( $wcur, 'Άλλο: ' );
+		echo '<label class="sd-inline"><input type="checkbox" name="link_kinds[]" value="ergastiria"' . checked( in_array( 'ergastiria', $links, true ), true, false ) . '> Εργαστήρια Δεξιοτήτων:</label> <select name="link_ergastiria" data-sd-other="sd-erg-other"><option value="">— διαλέξτε —</option>';
+		foreach ( $wopts as $o ) {
+			echo '<option value="' . esc_attr( $o ) . '"' . selected( $wcur, $o, false ) . '>' . esc_html( $o ) . '</option>';
+		}
+		if ( '' !== $wcur && ! $wall && ! in_array( $wcur, $wopts, true ) ) {
+			echo '<option value="' . esc_attr( $wcur ) . '" selected>' . esc_html( $wcur ) . '</option>';
+		}
+		echo '<option value="__allo__"' . selected( $wall, true, false ) . '>Άλλο (περιγράψτε)</option></select> ';
+		echo '<input id="sd-erg-other" name="link_ergastiria_other" size="30" maxlength="180" value="' . esc_attr( $wall ? mb_substr( $wcur, 6 ) : '' ) . '" placeholder="Άλλο: περιγραφή"' . ( $wall ? '' : ' hidden' ) . '><br>';
 		echo '<label class="sd-inline"><input type="checkbox" name="link_kinds[]" value="politis"' . checked( in_array( 'politis', $links, true ), true, false ) . '> Δράση Ενεργού Πολίτη:</label> <select name="citizen_id"><option value="0">—</option>';
 		foreach ( $deps as $d ) {
 			echo '<option value="' . (int) $d->id . '"' . selected( (int) $v( 'citizen_id', 0 ), (int) $d->id, false ) . '>' . esc_html( $d->title ) . '</option>';
@@ -480,7 +583,21 @@ class SD_Requests {
 			echo '<option value="' . (int) $p->id . '"' . selected( (int) $v( 'plan_id', 0 ), (int) $p->id, false ) . '>' . esc_html( trim( $p->code . ' ' . $p->title ) ) . '</option>';
 		}
 		echo '</select><br><label class="sd-inline"><input type="checkbox" name="link_kinds[]" value="mathima"' . checked( in_array( 'mathima', $links, true ), true, false ) . '> Μάθημα:</label> <input name="link_mathima" size="30" value="' . esc_attr( $v( 'link_mathima' ) ) . '"></fieldset>';
-		echo '<label class="sd-block">Ημερομηνία <input type="date" name="event_date" value="' . esc_attr( $v( 'event_date' ) ) . '"></label></section>';
+		echo '<label class="sd-block">Ημερομηνία <input type="date" name="event_date" value="' . esc_attr( $v( 'event_date' ) ) . '"></label>';
+		$main_id = $r ? (int) $r->class_id : 0;
+		$extra   = self::extra_ids( $r );
+		$others  = $year ? SD_Data::classes( $year->id ) : array();
+		if ( count( $others ) > 1 ) {
+			echo '<fieldset><legend>Συμμετέχουν και άλλα τμήματα;</legend><p class="sd-help">Το αίτημα θα φαίνεται και θα καταγράφεται και στα τμήματα που σημειώνετε.</p><div class="sd-checks">';
+			foreach ( $others as $c ) {
+				if ( (int) $c->id === $main_id ) {
+					continue;
+				}
+				echo '<label class="sd-inline"><input type="checkbox" name="extra_classes[]" value="' . (int) $c->id . '"' . checked( in_array( (int) $c->id, $extra, true ), true, false ) . '> ' . esc_html( SD_Data::class_label( $c ) ) . '</label> ';
+			}
+			echo '</div></fieldset>';
+		}
+		echo '</section>';
 
 		// Μέρος Α
 		echo '<section class="sd-card" data-part="A"><h3>Μέρος Α · Εκπαιδευτική δράση εκτός σχολείου</h3><p class="sd-help">Απαιτείται απόφαση του Συλλόγου Διδασκόντων τουλάχιστον 5 ημέρες πριν και ορισμός υπεύθυνου/ης (άρθρα 13 και 14 της ΥΑ Φ.12/109328/Δ1/19-08-2026, Β΄ 5344).</p>';
@@ -501,8 +618,20 @@ class SD_Requests {
 			echo '<option value="' . esc_attr( $k ) . '"' . selected( $v( 'transport' ), $k, false ) . '>' . esc_html( $l ) . '</option>';
 		}
 		echo '</select></label><label>Άλλο μέσο <input name="transport_other" size="14" value="' . esc_attr( $v( 'transport_other' ) ) . '"></label></div>';
-		echo '<div class="sd-row"><label>Μαθητές τμήματος <input type="number" min="0" max="99" name="students_total" value="' . esc_attr( $v( 'students_total', '' ) ) . '"></label><label>Συμμετέχοντες <input type="number" min="0" max="99" name="students_part" value="' . esc_attr( $v( 'students_part', '' ) ) . '"></label></div>';
-		echo '<label class="sd-block">Συνοδοί εκπαιδευτικοί <input name="escorts" value="' . esc_attr( $v( 'escorts' ) ) . '"></label>';
+		echo '<div class="sd-row"><label>Μαθητές (όλων των τμημάτων) <input type="number" min="0" max="250" name="students_total" value="' . esc_attr( $v( 'students_total', '' ) ) . '"></label><label>Συμμετέχοντες <input type="number" min="0" max="250" name="students_part" value="' . esc_attr( $v( 'students_part', '' ) ) . '"></label></div>';
+		$esc_ids = self::escort_ids( $r );
+		$leader  = $r ? (int) $r->leader_id : get_current_user_id();
+		$people  = SD_Roles::people( array_merge( $esc_ids, array( $leader ) ) );
+		echo '<label class="sd-block">Επικεφαλής της επίσκεψης <select name="leader_id"><option value="0">— διαλέξτε —</option>';
+		foreach ( $people as $u ) {
+			echo '<option value="' . (int) $u->ID . '"' . selected( $leader, (int) $u->ID, false ) . '>' . esc_html( $u->display_name ) . '</option>';
+		}
+		echo '</select></label>';
+		echo '<fieldset><legend>Συνοδοί εκπαιδευτικοί</legend><div class="sd-checks">';
+		foreach ( $people as $u ) {
+			echo '<label class="sd-inline"><input type="checkbox" name="escort_ids[]" value="' . (int) $u->ID . '"' . checked( in_array( (int) $u->ID, $esc_ids, true ), true, false ) . '> ' . esc_html( $u->display_name ) . '</label> ';
+		}
+		echo '</div><label class="sd-block">Άλλοι συνοδοί (προαιρετικά, π.χ. ειδικό βοηθητικό προσωπικό) <input name="escorts" value="' . esc_attr( $v( 'escorts' ) ) . '"></label></fieldset>';
 		echo '<label class="sd-block">Παιδαγωγικός σκοπός και σύνδεση με τη δράση' . ( $r ? '' : ' <span class="sd-meta">(το ✨ για πρόταση AI εμφανίζεται μετά την πρώτη αποθήκευση)</span>' ) . ' <textarea name="purpose" rows="4">' . esc_textarea( $v( 'purpose' ) ) . '</textarea></label>';
 		echo '</section>';
 
@@ -521,11 +650,14 @@ class SD_Requests {
 			if ( $missing ) {
 				echo '<p class="sd-help">Για υποβολή λείπουν: ' . esc_html( implode( ', ', $missing ) ) . '.</p>';
 			}
-			echo '<div class="sd-row">';
-			SD_Frontend::form_open( 'req_submit' );
-			echo '<input type="hidden" name="req_id" value="' . (int) $r->id . '"><button class="sd-button" type="submit"' . ( $missing ? ' disabled' : '' ) . '>Υποβολή στη Διεύθυνση</button></form>';
+			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Οριστική υποβολή</h3><p>Πρώτα αποθηκεύστε. Μετά ανοίξτε την προεπισκόπηση: βλέπετε το έντυπο όπως θα το δει η Διεύθυνση, διορθώνετε αν χρειάζεται και κάνετε την οριστική υποβολή.</p><div class="sd-row">';
+			if ( $missing ) {
+				echo '<button class="sd-button" type="button" disabled>Προεπισκόπηση και οριστική υποβολή</button>';
+			} else {
+				echo '<a class="sd-button" href="' . esc_url( SD_Frontend::url( 'aitimata', array( 'elegxos' => $r->id ) ) ) . '">Προεπισκόπηση και οριστική υποβολή →</a>';
+			}
 			SD_Frontend::form_open( 'req_delete' );
-			echo '<input type="hidden" name="req_id" value="' . (int) $r->id . '"><button class="sd-button sd-danger" type="submit" onclick="return confirm(\'Διαγραφή του αιτήματος;\');">Διαγραφή</button></form></div>';
+			echo '<input type="hidden" name="req_id" value="' . (int) $r->id . '"><button class="sd-button sd-danger" type="submit" onclick="return confirm(\'Διαγραφή του αιτήματος;\');">Διαγραφή</button></form></div></section>';
 		}
 	}
 
@@ -548,9 +680,10 @@ class SD_Requests {
 			}
 			$links[] = self::LINKS[ $k ] . ( $extra ? ': ' . $extra : '' );
 		}
+		$lead = $r->leader_id ? get_userdata( (int) $r->leader_id ) : null;
 		$head = array(
-			array( 'Τάξη / Τμήμα', $class ? SD_Data::class_label( $class ) : '' ),
-			array( 'Υπεύθυνος/η εκπαιδευτικός', $owner ? $owner->display_name : '' ),
+			array( 'Τάξη / Τμήμα', $class ? self::classes_label( $r ) : '' ),
+			array( 'Επικεφαλής εκπαιδευτικός', $lead ? $lead->display_name : ( $owner ? $owner->display_name : '' ) ),
 			array( 'Εντάσσεται σε', implode( "\n", $links ) ),
 		);
 		$date = $r->event_date ? mysql2date( 'd/m/Y', $r->event_date ) : '';
@@ -563,7 +696,7 @@ class SD_Requests {
 				array( 'Ημερομηνία και ώρες', trim( $date . ( $r->time_from ? ' · Αναχώρηση: ' . $r->time_from : '' ) . ( $r->time_to ? ' · Επιστροφή: ' . $r->time_to : '' ) ) ),
 				array( 'Μετακίνηση', $tr ),
 				array( 'Μαθητές', 'Σύνολο τμήματος: ' . ( $r->students_total ? $r->students_total : '……' ) . ' · Συμμετέχοντες: ' . ( $r->students_part ? $r->students_part : '……' ) ),
-				array( 'Συνοδοί εκπαιδευτικοί', $r->escorts ),
+				array( 'Συνοδοί εκπαιδευτικοί', self::escorts_text( $r ) ),
 				array( 'Παιδαγωγικός σκοπός και σύνδεση με τη δράση', $r->purpose ),
 			);
 		} else {
@@ -576,6 +709,59 @@ class SD_Requests {
 			);
 		}
 		return array( $head, $body );
+	}
+
+	/** Οι συνοδοί ως κείμενο: ονόματα εκπαιδευτικών και όσα γράφτηκαν ελεύθερα. */
+	public static function escorts_text( $r ) {
+		$names = array();
+		foreach ( self::escort_ids( $r ) as $uid ) {
+			$u = get_userdata( $uid );
+			if ( $u ) {
+				$names[] = $u->display_name . ( (int) $r->leader_id === (int) $uid ? ' (επικεφαλής)' : '' );
+			}
+		}
+		if ( '' !== trim( (string) $r->escorts ) ) {
+			$names[] = trim( $r->escorts );
+		}
+		return implode( ', ', $names );
+	}
+
+	/** Προεπισκόπηση πριν από την οριστική υποβολή. */
+	private static function render_check( $id ) {
+		$r     = self::get( $id );
+		$class = $r ? SD_Data::get_class( $r->class_id ) : null;
+		if ( ! $r || ! $class || ! self::can_view( $class, $r ) ) {
+			echo '<p class="sd-notice sd-error">Δεν έχετε πρόσβαση σε αυτό το αίτημα.</p>';
+			return;
+		}
+		$back = SD_Frontend::url( 'aitimata', array( 'id' => $r->id ) );
+		echo '<p><a href="' . esc_url( $back ) . '">← Πίσω στο έντυπο</a></p>';
+		echo '<h2>Προεπισκόπηση πριν από την οριστική υποβολή</h2>';
+		$can = self::can_edit( $class, $r );
+		if ( ! $can ) {
+			echo '<p class="sd-notice sd-ok">Το αίτημα έχει ήδη υποβληθεί (' . esc_html( self::STATUS[ $r->status ] ?? $r->status ) . ').</p>';
+		} else {
+			echo '<p class="sd-help">Διαβάστε το έντυπο όπως θα το δει η Διεύθυνση. Αν δείτε λάθος, πατήστε «Διόρθωση». Αν όλα είναι σωστά, πατήστε «Οριστική υποβολή».</p>';
+		}
+		foreach ( self::warnings( $r ) as $w ) {
+			echo '<p class="sd-notice sd-error">' . esc_html( $w ) . '</p>';
+		}
+		echo '<section class="sd-card sd-preview-doc"><div class="sd-print">';
+		SD_Exports::print_blocks( self::doc_blocks( $r ) );
+		echo '</div></section>';
+		if ( $can ) {
+			$missing = self::missing( $r );
+			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Όλα σωστά;</h3>';
+			if ( $missing ) {
+				echo '<p class="sd-notice sd-error">Για υποβολή λείπουν: ' . esc_html( implode( ', ', $missing ) ) . '.</p>';
+			}
+			echo '<div class="sd-row"><a class="sd-button sd-quiet" href="' . esc_url( $back ) . '">← Διόρθωση</a>';
+			if ( ! $missing ) {
+				SD_Frontend::form_open( 'req_submit' );
+				echo '<input type="hidden" name="req_id" value="' . (int) $r->id . '"><button class="sd-button" type="submit">Οριστική υποβολή στη Διεύθυνση</button></form>';
+			}
+			echo '</div><p class="sd-help">Μετά την οριστική υποβολή το αίτημα κλειδώνει. Αν χρειαστεί αλλαγή, η Διεύθυνση θα το επιστρέψει για διόρθωση.</p></section>';
+		}
 	}
 
 	private static function view( $r, $class ) {
@@ -610,7 +796,7 @@ class SD_Requests {
 	private static function render_print( $id ) {
 		$r     = self::get( $id );
 		$class = $r ? SD_Data::get_class( $r->class_id ) : null;
-		if ( ! $r || ! $class || ! self::can_view( $class ) ) {
+		if ( ! $r || ! $class || ! self::can_view( $class, $r ) ) {
 			echo '<p class="sd-notice sd-error">Δεν έχετε πρόσβαση σε αυτό το αίτημα.</p>';
 			return;
 		}
@@ -626,7 +812,7 @@ class SD_Requests {
 			$c      = SD_Data::get_class( $r->class_id );
 			$rows[] = array(
 				$r->event_date ? mysql2date( 'd/m/Y', $r->event_date ) : '',
-				$c ? SD_Data::class_label( $c ) : '',
+				$c ? self::classes_label( $r ) : '',
 				'A' === $r->part ? 'Α · εκτός σχολείου' : 'Β · φορέας στο σχολείο',
 				'A' === $r->part ? ( self::A_KINDS[ $r->a_kind ] ?? '' ) : $r->b_role,
 				'A' === $r->part ? $r->destination : $r->b_person,

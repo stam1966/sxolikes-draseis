@@ -147,7 +147,7 @@ class SD_Timeline {
 
 		// 4. Επισκέψεις και φορείς (Έντυπο 3): προαιρετικό.
 		global $wpdb;
-		$reqs  = $wpdb->get_results( $wpdb->prepare( 'SELECT id, status FROM ' . SD_Requests::t() . ' WHERE class_id = %d', $class->id ) );
+		$reqs  = $wpdb->get_results( $wpdb->prepare( 'SELECT id, status FROM ' . SD_Requests::t() . ' WHERE class_id = %d OR FIND_IN_SET( %d, extra_classes )', $class->id, $class->id ) );
 		$count = array();
 		foreach ( $reqs as $r ) {
 			$count[ $r->status ] = ( $count[ $r->status ] ?? 0 ) + 1;

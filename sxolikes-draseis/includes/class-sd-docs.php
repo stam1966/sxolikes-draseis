@@ -200,7 +200,7 @@ class SD_Docs {
 		foreach ( SD_Citizen::of_class( $class->id ) as $d ) {
 			$cards[] = self::f2( $d );
 		}
-		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . SD_Requests::t() . ' WHERE class_id = %d ORDER BY event_date, id', $class->id ) ) as $r ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . SD_Requests::t() . ' WHERE class_id = %d OR FIND_IN_SET( %d, extra_classes ) ORDER BY event_date, id', $class->id, $class->id ) ) as $r ) {
 			$cards[] = self::f3( $r );
 		}
 		$cards[] = self::f4( $class );

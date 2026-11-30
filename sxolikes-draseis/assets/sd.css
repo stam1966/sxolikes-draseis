@@ -1025,3 +1025,21 @@ details.sd-inline-edit > summary { font-size: .88rem; }
 .sd-photo-grid img { width: 100%; height: 130px; object-fit: cover; border-radius: 10px; display: block; }
 .sd-photo-grid figcaption { font-size: .85rem; margin: .3rem 0; }
 .sd-photo-grid form { margin: 0; }
+
+/* Σύνδεση: εμφάνιση κωδικού */
+.sd-pass-wrap { position: relative; display: block; }
+.sd-pass-wrap input { padding-right: 6.5rem !important; }
+.sd-pass-toggle { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); border: 1px solid var(--sd-line); background: #fff; color: var(--sd-ink, #17322f); border-radius: 8px; padding: .3rem .6rem; font: inherit; font-size: .85rem; cursor: pointer; }
+.sd-pass-toggle:focus-visible { outline: 3px solid #e0a42f; outline-offset: 1px; }
+
+/* Υπενθύμιση οριστικής υποβολής */
+.sd-draft-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; background: #fff4d6; border: 1px solid #e0a42f; border-left: 6px solid #e0a42f; border-radius: 10px; padding: .7rem 1rem; margin: 0 0 1rem; box-shadow: 0 4px 14px rgba(16, 45, 47, .08); }
+.sd-draft-bar p { margin: 0; }
+.sd-draft-bar.is-fix { background: #fde8e6; border-color: #b3261e; border-left-color: #b3261e; }
+.sd-final { border: 2px solid #e0a42f; }
+.sd-preview-doc { background: #fff; }
+.sd-form select { max-width: 100%; }
+.sd-form select[data-sd-other] { width: 100%; margin: .2rem 0 .3rem; }
+.sd-form input#sd-erg-other { width: 100%; margin-bottom: .4rem; }
+.sd-checks { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.sd-form fieldset { min-width: 0; }

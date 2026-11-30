@@ -227,6 +227,10 @@ class SD_PlanUI {
 			echo '<p class="sd-notice sd-error">Το σχέδιο δεν βρέθηκε.</p>';
 			return;
 		}
+		if ( ! SD_Plans::can_view( $plan ) ) {
+			echo '<p class="sd-notice sd-error">Βλέπετε μόνο τα Σχέδια Δράσης όπου συντονίζετε ή είστε μέλος της ομάδας.</p>';
+			return;
+		}
 		if ( SD_Archive::is_archive( $plan ) ) {
 			SD_Archive::render_plan( $plan );
 			return;

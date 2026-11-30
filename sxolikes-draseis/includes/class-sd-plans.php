@@ -72,6 +72,23 @@ class SD_Plans {
 		return $out;
 	}
 
+	/** Βλέπει το σχέδιο: η Διεύθυνση, ο/η συντονιστής/τρια και τα μέλη της ομάδας. */
+	public static function can_view( $plan ) {
+		if ( ! $plan ) {
+			return false;
+		}
+		if ( current_user_can( SD_Roles::CAP_REVIEW ) ) {
+			return true;
+		}
+		$me = get_current_user_id();
+		return ( (int) $plan->coordinator_id && (int) $plan->coordinator_id === $me ) || in_array( $me, self::members( $plan->id ), true );
+	}
+
+	/** Τα σχέδια που βλέπει ο χρήστης. */
+	public static function visible( $plans ) {
+		return array_values( array_filter( $plans, array( __CLASS__, 'can_view' ) ) );
+	}
+
 	public static function can_edit( $plan ) {
 		if ( ! $plan ) {
 			return false;
@@ -541,7 +558,7 @@ class SD_Plans {
 			echo '<p class="sd-notice sd-error">Δεν υπάρχει τρέχον σχολικό έτος.</p>';
 			return;
 		}
-		$plans = self::plans( $year->id );
+		$plans = self::visible( self::plans( $year->id ) );
 		echo '<div class="sd-arx-top"><h2>Σχέδια Δράσης ' . esc_html( $year->label ) . '</h2><a class="sd-button sd-small sd-quiet" href="' . esc_url( SD_Archive::url() ) . '">Αρχείο προηγούμενων ετών</a></div>';
 		echo '<p class="sd-help">Τα Σχέδια Δράσης της εσωτερικής αξιολόγησης είναι η «ομπρέλα» για τα Εργαστήρια και τις Δράσεις Ενεργού Πολίτη. Τα πεδία ακολουθούν την επίσημη φόρμα της πλατφόρμας του ΙΕΠ.</p>';
 

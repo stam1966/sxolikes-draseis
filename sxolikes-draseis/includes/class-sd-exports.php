@@ -167,7 +167,7 @@ class SD_Exports {
 			case 'f3':
 				$r     = SD_Requests::get( $id );
 				$class = $r ? SD_Data::get_class( $r->class_id ) : null;
-				if ( ! $class || ! SD_Requests::can_view( $class ) ) {
+				if ( ! $class || ! SD_Requests::can_view( $class, $r ) ) {
 					$deny();
 				}
 				self::out( self::slug( 'Εντυπο-3-' . SD_Data::class_label( $class ) . '-' . ( $r->event_date ? $r->event_date : 'αιτημα' ) ), SD_Requests::doc_blocks( $r ) );
@@ -198,7 +198,7 @@ class SD_Exports {
 				break;
 			case 'plan':
 				$plan = SD_Plans::get_plan( $id );
-				if ( ! $plan ) {
+				if ( ! $plan || ! SD_Plans::can_view( $plan ) ) {
 					$deny();
 				}
 				self::out( self::slug( 'Σχεδιο-Δρασης-' . $plan->code . '-' . $y ), SD_Plans::doc_blocks( $plan ) );

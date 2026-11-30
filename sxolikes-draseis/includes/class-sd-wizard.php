@@ -612,7 +612,7 @@ class SD_Wizard {
 				SD_Frontend::form_open( 'f1a_submit' );
 				echo '<input type="hidden" name="class_id" value="' . (int) $class->id . '">';
 				echo '<p>Όταν είστε έτοιμοι, στείλτε το Έντυπο 1Α για έλεγχο. Μετά την υποβολή κλειδώνει· αν χρειαστεί διόρθωση, θα σας επιστραφεί με σχόλιο.</p>';
-				echo '<p><button class="sd-button sd-big-btn" type="submit">Υποβολή του 1Α για έλεγχο</button></p></form>';
+				echo '<p id="ypovoli"><button class="sd-button sd-big-btn" type="submit" onclick="return confirm(\'Οριστική υποβολή του Εντύπου 1Α; Μετά κλειδώνει μέχρι τον έλεγχο.\');">Οριστική υποβολή του 1Α</button></p></form>';
 			}
 		}
 	}
