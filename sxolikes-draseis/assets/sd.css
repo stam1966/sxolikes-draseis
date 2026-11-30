@@ -1043,3 +1043,6 @@ details.sd-inline-edit > summary { font-size: .88rem; }
 .sd-form input#sd-erg-other { width: 100%; margin-bottom: .4rem; }
 .sd-checks { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
 .sd-form fieldset { min-width: 0; }
+.sd-link-out { display: block; margin-top: .35rem; color: var(--sd-ink, #17322f); font-size: .93rem; }
+.sd-link-report { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .5rem; }
+.sd-link-report li { border: 1px solid var(--sd-line); border-radius: 10px; padding: .55rem .8rem; background: #fff; }

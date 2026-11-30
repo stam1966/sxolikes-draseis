@@ -622,16 +622,9 @@ class SD_Requests {
 		$esc_ids = self::escort_ids( $r );
 		$leader  = $r ? (int) $r->leader_id : get_current_user_id();
 		$people  = SD_Roles::people( array_merge( $esc_ids, array( $leader ) ) );
-		echo '<label class="sd-block">Επικεφαλής της επίσκεψης <select name="leader_id"><option value="0">— διαλέξτε —</option>';
-		foreach ( $people as $u ) {
-			echo '<option value="' . (int) $u->ID . '"' . selected( $leader, (int) $u->ID, false ) . '>' . esc_html( $u->display_name ) . '</option>';
-		}
-		echo '</select></label>';
-		echo '<fieldset><legend>Συνοδοί εκπαιδευτικοί</legend><div class="sd-checks">';
-		foreach ( $people as $u ) {
-			echo '<label class="sd-inline"><input type="checkbox" name="escort_ids[]" value="' . (int) $u->ID . '"' . checked( in_array( (int) $u->ID, $esc_ids, true ), true, false ) . '> ' . esc_html( $u->display_name ) . '</label> ';
-		}
-		echo '</div><label class="sd-block">Άλλοι συνοδοί (προαιρετικά, π.χ. ειδικό βοηθητικό προσωπικό) <input name="escorts" value="' . esc_attr( $v( 'escorts' ) ) . '"></label></fieldset>';
+		echo '<fieldset class="sd-field"><legend>Επικεφαλής της επίσκεψης</legend>' . SD_Roles::chips( 'leader_id', $people, array( $leader ), array(), 'radio' ) . '</fieldset>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<fieldset class="sd-field"><legend>Συνοδοί εκπαιδευτικοί</legend>' . SD_Roles::chips( 'escort_ids[]', $people, $esc_ids ); // phpcs:ignore WordPress.Security.EscapeOutput
+		echo '<label class="sd-block">Άλλοι συνοδοί (προαιρετικά, π.χ. ειδικό βοηθητικό προσωπικό) <input name="escorts" value="' . esc_attr( $v( 'escorts' ) ) . '"></label></fieldset>';
 		echo '<label class="sd-block">Παιδαγωγικός σκοπός και σύνδεση με τη δράση' . ( $r ? '' : ' <span class="sd-meta">(το ✨ για πρόταση AI εμφανίζεται μετά την πρώτη αποθήκευση)</span>' ) . ' <textarea name="purpose" rows="4">' . esc_textarea( $v( 'purpose' ) ) . '</textarea></label>';
 		echo '</section>';
 

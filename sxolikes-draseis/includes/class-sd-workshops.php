@@ -512,6 +512,7 @@ class SD_Workshops {
 
 		if ( $edit && ( ! $form || in_array( $form->status, array( 'proxeiro', 'epistrafike' ), true ) ) ) {
 			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Οριστική υποβολή</h3>';
+			SD_Link::check_box( $class, 'Έλεγχος σύνδεσης με τα Σχέδια Δράσης πριν από την υποβολή' );
 			if ( self::has_errors( $issues ) ) {
 				echo '<p>Η υποβολή γίνεται όταν διορθωθούν οι ελλείψεις του ελέγχου.</p>';
 			} else {
@@ -525,6 +526,7 @@ class SD_Workshops {
 
 		if ( current_user_can( SD_Roles::CAP_REVIEW ) && $form && in_array( $form->status, array( 'ypovlithike', 'elegxthike' ), true ) && SD_Notify::review_gate( $form->submitted_by, $class->id, $form->status ) ) {
 			echo '<section class="sd-card sd-review" id="apofasi"><h3>Η απόφασή σας</h3><p class="sd-help">Αν όλα είναι εντάξει, «Σημείωση ως ελεγμένο». Αν κάτι λείπει, γράψτε τι να διορθωθεί και πατήστε «Επιστροφή για διόρθωση»· ο/η εκπαιδευτικός θα πάρει email με το σχόλιό σας.</p>';
+			SD_Link::check_box( $class );
 			SD_Frontend::form_open( 'f1a_review' );
 			echo '<input type="hidden" name="class_id" value="' . (int) $class->id . '">';
 			echo '<label class="sd-block">Σχόλια (υποχρεωτικά για επιστροφή)<textarea name="review_note" rows="3">' . esc_textarea( $form->review_note ) . '</textarea></label>';
@@ -574,6 +576,8 @@ class SD_Workshops {
 		echo '</select></label>';
 		if ( ! $actions ) {
 			echo '<p class="sd-help">Δεν υπάρχουν ακόμη ενέργειες Σχεδίων Δράσης που να αφορούν αυτή την τάξη.</p>';
+		} else {
+			echo '<p class="sd-noprint">' . SD_Link::suggest_button( $class, (int) $u->unit_no ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 
 		echo '<div class="sd-row"><label>Ώρες για Δράση Ενεργού Πολίτη (0 = όχι) <input type="number" name="citizen_hours" min="0" max="30" value="' . (int) $u->citizen_hours . '"></label></div>';

@@ -557,7 +557,11 @@ class SD_Wizard {
 			list( $p, $g, $a ) = $row;
 			echo '<label class="sd-choice"><input type="radio" name="action_id" value="' . (int) $a->id . '"' . checked( (int) $vals['action_id'], (int) $a->id, false ) . $lock . '><b>' . esc_html( $p->title ) . '</b><small>' . esc_html( wp_html_excerpt( $a->description, 140, '…' ) ) . '</small></label>';
 		}
-		echo '</div></fieldset>';
+		echo '</div>';
+		if ( $actions && '' === $lock ) {
+			echo '<p>' . str_replace( 'data-unit="0"', 'data-unit="0" data-cycle="' . (int) $c . '"', SD_Link::suggest_button( $class, 0 ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</fieldset>';
 		echo '<label class="sd-field">Ώρες για Δράση Ενεργού Πολίτη<span class="sd-fhint">0 αν δεν γίνεται Δράση Ενεργού Πολίτη μέσα σε αυτό το εργαστήριο.</span><input type="number" min="0" max="30" name="citizen_hours" value="' . (int) $vals['citizen_hours'] . '"' . $lock . ' style="max-width:8em"></label>';
 		echo '<label class="sd-field">Επισκέψεις ή φορείς που θα συνεργαστείτε<span class="sd-fhint">Για κάθε επίσκεψη θα χρειαστεί αίτημα στις «Επισκέψεις».</span><textarea name="visits" rows="2"' . $lock . '>' . esc_textarea( $vals['visits'] ) . '</textarea></label>';
 		echo '<label class="sd-field">Τι θα φτιάξουν τα παιδιά στο τέλος;<span class="sd-fhint">Το «παραδοτέο»: π.χ. αφίσα, βίντεο, παρουσίαση στους γονείς.</span><input type="text" name="deliverable" value="' . esc_attr( $vals['deliverable'] ) . '"' . $lock . '></label>';

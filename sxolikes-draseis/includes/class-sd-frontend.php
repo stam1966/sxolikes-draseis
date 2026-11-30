@@ -637,18 +637,11 @@ class SD_Frontend {
 		self::form_open( 'save_class' );
 		echo '<input type="hidden" name="class_id" value="' . (int) $class->id . '">';
 		foreach ( SD_Data::CLASS_ROLES as $role => $label ) {
-			echo '<fieldset class="sd-card"><legend>' . esc_html( $label ) . '</legend><div class="sd-checks">';
-			foreach ( $users as $u ) {
-				$checked = isset( $current[ $role ] ) && in_array( (int) $u->ID, $current[ $role ], true );
-				printf(
-					'<label><input type="checkbox" name="teachers[%s][]" value="%d"%s> %s</label>',
-					esc_attr( $role ),
-					(int) $u->ID,
-					$checked ? ' checked' : '',
-					esc_html( $u->display_name )
-				);
+			echo '<fieldset class="sd-card sd-field"><legend>' . esc_html( $label ) . '</legend>';
+			if ( isset( SD_Data::CLASS_ROLE_HELP[ $role ] ) ) {
+				echo '<p class="sd-help">' . esc_html( SD_Data::CLASS_ROLE_HELP[ $role ] ) . '</p>';
 			}
-			echo '</div></fieldset>';
+			echo SD_Roles::chips( 'teachers[' . $role . '][]', $users, $current[ $role ] ?? array() ) . '</fieldset>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
 		echo '<p><button class="sd-button" type="submit">Αποθήκευση</button></p></form>';
 

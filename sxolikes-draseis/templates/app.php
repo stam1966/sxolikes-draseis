@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <?php wp_head(); ?>
 </head>
-<body <?php body_class( 'sd-body' ); ?>>
+<body <?php body_class( 'sd-body' ); ?> lang="el" spellcheck="true">
 <?php wp_body_open(); ?>
 <header class="sd-header">
 	<div class="sd-header-inner">

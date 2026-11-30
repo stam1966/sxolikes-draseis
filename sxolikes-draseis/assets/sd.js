@@ -1038,3 +1038,56 @@
 		sel.addEventListener('change', function () { sync(sel); });
 	});
 })();
+
+/* Σύνδεση ενοτήτων 1Α με Σχέδια Δράσης: πρόταση για μία ενότητα και έλεγχος όλων. */
+(function () {
+	function post(box, data) {
+		var body = new FormData();
+		body.append('nonce', box.getAttribute('data-nonce'));
+		Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+		return fetch(box.getAttribute('data-ajax'), { method: 'POST', credentials: 'same-origin', body: body }).then(function (r) { return r.json(); });
+	}
+	document.addEventListener('click', function (e) {
+		var btn = e.target.closest ? e.target.closest('[data-sd-link-suggest] button, [data-sd-link-check] button') : null;
+		if (!btn) { return; }
+		e.preventDefault();
+		var box = btn.closest('[data-sd-link-suggest], [data-sd-link-check]');
+		var out = box.querySelector('.sd-link-out');
+		var label = btn.textContent;
+		btn.disabled = true;
+		btn.textContent = 'Ψάχνω…';
+		out.textContent = '';
+		var check = box.hasAttribute('data-sd-link-check');
+		var data = { action: check ? 'sd_link_check' : 'sd_link_suggest', class_id: box.getAttribute(check ? 'data-sd-link-check' : 'data-sd-link-suggest') };
+		var form = box.closest('form');
+		if (!check) {
+			data.unit = box.getAttribute('data-unit') || '0';
+			if (box.getAttribute('data-cycle')) { data.cycle = box.getAttribute('data-cycle'); }
+			if (form) {
+				['title', 'goals', 'activities', 'cycle'].forEach(function (f) {
+					var el = form.querySelector('[name="' + f + '"]');
+					if (el && el.value !== '' && !(f === 'cycle' && data.cycle)) { data[f] = el.value; }
+				});
+			}
+		}
+		post(box, data).then(function (r) {
+			if (!r || !r.success) { out.textContent = (r && r.data && r.data.msg) || 'Δεν ήταν δυνατή η πρόταση.'; return; }
+			if (check) { out.innerHTML = r.data.html; return; }
+			var d = r.data;
+			if (!d.id) { out.textContent = d.why || 'Δεν βρέθηκε κατάλληλη ενέργεια.'; return; }
+			var picked = false;
+			if (form) {
+				var sel = form.querySelector('select[name="action_id"]');
+				var rad = form.querySelector('input[name="action_id"][value="' + d.id + '"]');
+				if (sel) { sel.value = String(d.id); sel.dispatchEvent(new Event('change', { bubbles: true })); picked = true; }
+				if (rad && !rad.disabled) { rad.checked = true; rad.dispatchEvent(new Event('change', { bubbles: true })); picked = true; }
+			}
+			out.textContent = 'Πρόταση' + (d.source === 'ai' ? ' (AI)' : '') + ': ' + d.label + (d.why ? ' — ' + d.why : '') + (picked ? ' · Επιλέχθηκε· αλλάξτε την αν δεν συμφωνείτε και αποθηκεύστε.' : '');
+		}).catch(function () {
+			out.textContent = 'Δεν ήταν δυνατή η σύνδεση. Δοκιμάστε ξανά.';
+		}).then(function () {
+			btn.disabled = false;
+			btn.textContent = label;
+		});
+	});
+})();

@@ -89,6 +89,26 @@ class SD_Roles {
 	}
 
 	/**
+	 * Επιλογή εκπαιδευτικών με κουμπιά-ετικέτες, όπως στη Δράση Ενεργού Πολίτη.
+	 * $taken: [user_id => αιτία], εμφανίζονται αλλά δεν επιλέγονται (π.χ. «στο ΣΔ2»).
+	 * $type: checkbox ή radio· για radio, $none (κείμενο) προσθέτει την επιλογή «κανείς» με τιμή 0.
+	 */
+	public static function chips( $name, $users, array $checked = array(), array $taken = array(), $type = 'checkbox', $none = '' ) {
+		$checked = array_map( 'intval', $checked );
+		$h       = '<div class="sd-chips sd-people">';
+		if ( 'radio' === $type && '' !== $none ) {
+			$h .= '<label class="sd-chip"><input type="radio" name="' . esc_attr( $name ) . '" value="0"' . ( array_filter( $checked ) ? '' : ' checked' ) . '><span>' . esc_html( $none ) . '</span></label>';
+		}
+		foreach ( $users as $u ) {
+			$id   = (int) $u->ID;
+			$on   = in_array( $id, $checked, true );
+			$busy = isset( $taken[ $id ] ) && ! $on;
+			$h   .= '<label class="sd-chip' . ( $busy ? ' is-taken' : '' ) . '"' . ( $busy ? ' title="' . esc_attr( $taken[ $id ] ) . '"' : '' ) . '><input type="' . esc_attr( $type ) . '" name="' . esc_attr( $name ) . '" value="' . $id . '"' . ( $on ? ' checked' : '' ) . ( $busy ? ' disabled' : '' ) . '><span>' . esc_html( $u->display_name ) . ( $busy ? ' <small>' . esc_html( $taken[ $id ] ) . '</small>' : '' ) . '</span></label>';
+		}
+		return $h . '</div>';
+	}
+
+	/**
 	 * Εκπαιδευτικοί για επιλογές (ομάδες, τμήματα) και email: χωρίς τον κοινό
 	 * λογαριασμό διαχειριστή του σχολείου, εκτός αν είναι ήδη επιλεγμένος ($keep).
 	 * Αν δεν υπάρχει κανείς με ρόλο της εφαρμογής, επιστρέφει όλους.

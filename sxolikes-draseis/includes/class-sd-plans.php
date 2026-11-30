@@ -240,6 +240,21 @@ class SD_Plans {
 	}
 
 	/** Εκπαιδευτικοί που δεν ανήκουν σε καμία ομάδα σχεδίου του έτους. */
+	/** Εκπαιδευτικοί που ανήκουν ήδη σε άλλο Σχέδιο Δράσης της ίδιας χρονιάς: [user_id => «στο ΣΔ2»]. */
+	public static function taken_elsewhere( $plan ) {
+		$out = array();
+		foreach ( self::plans( $plan->year_id ) as $p ) {
+			if ( (int) $p->id === (int) $plan->id ) {
+				continue;
+			}
+			$tag = 'στο ' . ( '' !== trim( (string) $p->code ) ? trim( $p->code ) : '«' . wp_html_excerpt( $p->title, 30, '…' ) . '»' );
+			foreach ( array_merge( self::members( $p->id ), $p->coordinator_id ? array( (int) $p->coordinator_id ) : array() ) as $uid ) {
+				$out[ (int) $uid ] = $tag;
+			}
+		}
+		return $out;
+	}
+
 	public static function users_without_team( $year_id ) {
 		$in = array();
 		foreach ( self::plans( $year_id ) as $p ) {
@@ -354,6 +369,10 @@ class SD_Plans {
 
 			case 'save_team':
 				$coord = isset( $_POST['coordinator_id'] ) ? absint( $_POST['coordinator_id'] ) : 0;
+				$taken = self::taken_elsewhere( $plan );
+				if ( isset( $taken[ $coord ] ) && (int) $coord !== (int) $plan->coordinator_id ) {
+					$coord = (int) $plan->coordinator_id;
+				}
 				$wpdb->update(
 					self::t( 'plans' ),
 					array(
@@ -363,6 +382,13 @@ class SD_Plans {
 					array( 'id' => $plan->id )
 				);
 				$ids = isset( $_POST['members'] ) && is_array( $_POST['members'] ) ? array_map( 'absint', wp_unslash( $_POST['members'] ) ) : array();
+				$keep = self::members( $plan->id );
+				$ids  = array_filter(
+					$ids,
+					function ( $id ) use ( $taken, $keep ) {
+						return ! isset( $taken[ $id ] ) || in_array( (int) $id, $keep, true );
+					}
+				);
 				self::set_members( $plan->id, array_diff( $ids, array( $coord ) ) );
 				if ( ! empty( $_POST['extra_sent'] ) ) {
 					SD_Staff::set_plan_extra( $plan->id, isset( $_POST['extra'] ) && is_array( $_POST['extra'] ) ? wp_unslash( $_POST['extra'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- καθαρίζεται στο set_plan_extra().
@@ -671,15 +697,9 @@ class SD_Plans {
 			echo '<details open><summary>Ορισμός ομάδας</summary>';
 			SD_Frontend::form_open( 'save_team' );
 			echo '<input type="hidden" name="plan_id" value="' . (int) $plan->id . '">';
-			echo '<label class="sd-block">Συντονιστής/τρια <select name="coordinator_id"><option value="0">—</option>';
-			foreach ( $users as $u ) {
-				echo '<option value="' . (int) $u->ID . '"' . selected( (int) $plan->coordinator_id, (int) $u->ID, false ) . '>' . esc_html( $u->display_name ) . '</option>';
-			}
-			echo '</select></label><fieldset class="sd-sub"><legend>Μέλη</legend><div class="sd-checks">';
-			foreach ( $users as $u ) {
-				printf( '<label><input type="checkbox" name="members[]" value="%d"%s> %s</label>', (int) $u->ID, in_array( (int) $u->ID, $members, true ) ? ' checked' : '', esc_html( $u->display_name ) );
-			}
-			echo '</div></fieldset>' . SD_Staff::plan_picker( $plan->id ) . '<label class="sd-block">Σημείωση ομάδας <input name="team_note" value="' . esc_attr( $plan->team_note ) . '"></label>';
+			$taken = self::taken_elsewhere( $plan );
+			echo '<fieldset class="sd-sub sd-field"><legend>Συντονιστής/τρια</legend>' . SD_Roles::chips( 'coordinator_id', $users, array( (int) $plan->coordinator_id ), $taken, 'radio', 'Κανείς ακόμη' ) . '</fieldset>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<fieldset class="sd-sub sd-field"><legend>Μέλη</legend><p class="sd-help">Όσοι/ες είναι ήδη σε άλλο Σχέδιο Δράσης της χρονιάς φαίνονται αχνά και δεν επιλέγονται.</p>' . SD_Roles::chips( 'members[]', $users, $members, $taken ) . '</fieldset>' . SD_Staff::plan_picker( $plan->id ) . '<label class="sd-block">Σημείωση ομάδας <input name="team_note" value="' . esc_attr( $plan->team_note ) . '"></label>';
 			echo '<p><button class="sd-button" type="submit">Αποθήκευση ομάδας</button></p></form></details>';
 		}
 
@@ -776,15 +796,9 @@ class SD_Plans {
 			echo '<details><summary>Ορισμός ομάδας</summary>';
 			SD_Frontend::form_open( 'save_team' );
 			echo '<input type="hidden" name="plan_id" value="' . (int) $plan->id . '">';
-			echo '<label class="sd-block">Συντονιστής/τρια <select name="coordinator_id"><option value="0">—</option>';
-			foreach ( $users as $u ) {
-				echo '<option value="' . (int) $u->ID . '"' . selected( (int) $plan->coordinator_id, (int) $u->ID, false ) . '>' . esc_html( $u->display_name ) . '</option>';
-			}
-			echo '</select></label><fieldset class="sd-sub"><legend>Μέλη</legend><div class="sd-checks">';
-			foreach ( $users as $u ) {
-				printf( '<label><input type="checkbox" name="members[]" value="%d"%s> %s</label>', (int) $u->ID, in_array( (int) $u->ID, $members, true ) ? ' checked' : '', esc_html( $u->display_name ) );
-			}
-			echo '</div></fieldset>' . SD_Staff::plan_picker( $plan->id ) . '<label class="sd-block">Σημείωση ομάδας <input name="team_note" value="' . esc_attr( $plan->team_note ) . '"></label>';
+			$taken = self::taken_elsewhere( $plan );
+			echo '<fieldset class="sd-sub sd-field"><legend>Συντονιστής/τρια</legend>' . SD_Roles::chips( 'coordinator_id', $users, array( (int) $plan->coordinator_id ), $taken, 'radio', 'Κανείς ακόμη' ) . '</fieldset>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<fieldset class="sd-sub sd-field"><legend>Μέλη</legend><p class="sd-help">Όσοι/ες είναι ήδη σε άλλο Σχέδιο Δράσης της χρονιάς φαίνονται αχνά και δεν επιλέγονται.</p>' . SD_Roles::chips( 'members[]', $users, $members, $taken ) . '</fieldset>' . SD_Staff::plan_picker( $plan->id ) . '<label class="sd-block">Σημείωση ομάδας <input name="team_note" value="' . esc_attr( $plan->team_note ) . '"></label>';
 			echo '<p><button class="sd-button" type="submit">Αποθήκευση ομάδας</button></p></form></details>';
 		}
 		echo '</section>';
