@@ -361,6 +361,31 @@ class SD_ErgPlan {
 	}
 
 	/** Οι επιπλέον εκπαιδευτικοί ενός κύκλου (μία γραμμή ο/η καθένας/μία). */
+	/**
+	 * Όσοι/ες δηλώθηκαν ότι υλοποιούν εργαστήρια του τμήματος (οδηγός βήμα-βήμα ή
+	 * Σχέδιο Δράσης Τμήματος, «Άλλοι/ες εκπαιδευτικοί»), από όλους τους κύκλους.
+	 * Γραμμές όπως «Ονοματεπώνυμο, ΠΕ86».
+	 */
+	public static function declared_teachers( $class_id ) {
+		$plan = self::class_plan( $class_id );
+		$out  = array();
+		foreach ( $plan ? $plan->cycle_arr : array() as $cy ) {
+			foreach ( self::extra_teachers( is_array( $cy ) ? ( $cy['teachers'] ?? '' ) : '' ) as $line ) {
+				$key = mb_strtolower( trim( explode( ',', $line )[0] ) );
+				if ( '' !== $key && ! isset( $out[ $key ] ) ) {
+					$out[ $key ] = $line;
+				}
+			}
+		}
+		return array_values( $out );
+	}
+
+	/** «Ονοματεπώνυμο, ΠΕ86» → «Ονοματεπώνυμο (ΠΕ86)». */
+	public static function teacher_label( $line ) {
+		$parts = array_map( 'trim', explode( ',', (string) $line, 2 ) );
+		return $parts[0] . ( ! empty( $parts[1] ) ? ' (' . $parts[1] . ')' : '' );
+	}
+
 	public static function extra_teachers( $text ) {
 		return array_values( array_unique( array_filter( array_map( 'trim', preg_split( '/\R/u', (string) $text ) ) ) ) );
 	}

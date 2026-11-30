@@ -587,6 +587,14 @@ class SD_Frontend {
 					$by_role[ $t->class_role ][] = isset( $names[ $t->user_id ] ) ? $names[ $t->user_id ] : '#' . $t->user_id;
 				}
 				echo '<tr><td><strong>' . esc_html( SD_Data::class_label( $c ) ) . '</strong></td><td>' . (int) $c->workshop_hours . '</td>';
+				// «Συμμετέχουν»: και όσοι/ες δηλώθηκαν στο σχέδιο του τμήματος (με ή χωρίς λογαριασμό).
+				foreach ( SD_ErgPlan::declared_teachers( $c->id ) as $line ) {
+					$name = trim( explode( ',', $line )[0] );
+					$have = array_map( 'mb_strtolower', $by_role['allos'] ?? array() );
+					if ( ! in_array( mb_strtolower( $name ), $have, true ) ) {
+						$by_role['allos'][] = SD_ErgPlan::teacher_label( $line );
+					}
+				}
 				foreach ( array_keys( SD_Data::CLASS_ROLES ) as $role ) {
 					$list = isset( $by_role[ $role ] ) ? implode( ', ', $by_role[ $role ] ) : '';
 					echo '<td>' . ( $list ? esc_html( $list ) : '<span class="sd-missing">—</span>' ) . '</td>';
@@ -640,6 +648,12 @@ class SD_Frontend {
 			echo '<fieldset class="sd-card sd-field"><legend>' . esc_html( $label ) . '</legend>';
 			if ( isset( SD_Data::CLASS_ROLE_HELP[ $role ] ) ) {
 				echo '<p class="sd-help">' . esc_html( SD_Data::CLASS_ROLE_HELP[ $role ] ) . '</p>';
+			}
+			if ( 'allos' === $role ) {
+				$decl = SD_ErgPlan::declared_teachers( $class->id );
+				if ( $decl ) {
+					echo '<p class="sd-notice sd-ok">Δηλώθηκαν στο σχέδιο του τμήματος (οδηγός βήμα-βήμα / Σχέδιο Δράσης Τμήματος): <strong>' . esc_html( implode( ' · ', array_map( array( 'SD_ErgPlan', 'teacher_label' ), $decl ) ) ) . '</strong>. Εμφανίζονται στον πίνακα των τμημάτων. Όσοι/ες έχουν λογαριασμό και τους σημειώσετε εδώ, βλέπουν και τα έντυπα του τμήματος.</p>';
+				}
 			}
 			echo SD_Roles::chips( 'teachers[' . $role . '][]', $users, $current[ $role ] ?? array() ) . '</fieldset>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
