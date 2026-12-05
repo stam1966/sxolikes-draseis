@@ -1098,7 +1098,7 @@
 	if (!form) { return; }
 	function sync() {
 		var k = (form.querySelector('input[name="kind"]:checked') || {}).value;
-		form.querySelectorAll('[data-prak]').forEach(function (f) { f.hidden = f.getAttribute('data-prak') !== k; });
+		form.querySelectorAll('[data-prak]').forEach(function (f) { f.hidden = f.getAttribute('data-prak').split(' ').indexOf(k) < 0; });
 	}
 	form.addEventListener('change', sync);
 	sync();

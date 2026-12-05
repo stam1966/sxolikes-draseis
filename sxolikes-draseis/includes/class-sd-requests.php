@@ -95,7 +95,7 @@ class SD_Requests {
 		if ( 'A' === $r->part && $r->praxi_date ) {
 			$days = (int) floor( ( strtotime( $r->event_date ) - strtotime( $r->praxi_date ) ) / DAY_IN_SECONDS );
 			if ( $days < self::MIN_DAYS_PRAXI ) {
-				$out[] = 'Η πράξη του Συλλόγου είναι ' . max( 0, $days ) . ' ημέρες πριν από τη δράση· απαιτούνται τουλάχιστον ' . self::MIN_DAYS_PRAXI . ' (άρθρο 13, ΥΑ Φ.12/109328/Δ1/2026).';
+				$out[] = 'Η πράξη του Συλλόγου είναι ' . max( 0, $days ) . ' ημέρες πριν από τη δράση· απαιτούνται τουλάχιστον ' . self::MIN_DAYS_PRAXI . ' (άρθρο 14 παρ. 2, ΥΑ Φ.12/109328/Δ1/2026).';
 			}
 		}
 		return $out;
@@ -608,7 +608,7 @@ class SD_Requests {
 		echo '</section>';
 
 		// Μέρος Α
-		echo '<section class="sd-card" data-part="A"><h3>Μέρος Α · Εκπαιδευτική δράση εκτός σχολείου</h3><p class="sd-help">Απαιτείται απόφαση του Συλλόγου Διδασκόντων τουλάχιστον 5 ημέρες πριν και ορισμός υπεύθυνου/ης (άρθρα 13 και 14 της ΥΑ Φ.12/109328/Δ1/19-08-2026, Β΄ 5344).</p>';
+		echo '<section class="sd-card" data-part="A"><h3>Μέρος Α · Εκπαιδευτική δράση εκτός σχολείου</h3><p class="sd-help">Απαιτείται απόφαση του Συλλόγου Διδασκόντων τουλάχιστον 5 ημέρες πριν, με υπεύθυνο/η εκπαιδευτικό πλήρους ωραρίου, συνοδούς και αναλυτικό πρόγραμμα (άρθρο 14 παρ. 2 και 4 της ΥΑ Φ.12/109328/Δ1/19-08-2026, Β΄ 5344). Αντίγραφο της πράξης κατατίθεται στη Δ/νση Π.Ε. τουλάχιστον 5 εργάσιμες πριν (άρθρο 15 παρ. 4).</p>';
 		echo '<fieldset><legend>Είδος</legend>';
 		foreach ( self::A_KINDS as $k => $l ) {
 			echo '<label class="sd-inline"><input type="radio" name="a_kind" value="' . esc_attr( $k ) . '"' . checked( $v( 'a_kind' ), $k, false ) . '> ' . esc_html( $l ) . '</label><br>';
