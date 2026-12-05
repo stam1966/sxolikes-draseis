@@ -275,6 +275,125 @@ class SD_Citizen {
 		return '' === (string) $csv ? array() : explode( ',', $csv );
 	}
 
+	/** Πεδία που αντιγράφονται ανάμεσα σε δράσεις με κοινό θέμα (όχι στόχοι, στάδια, ώρες). */
+	const COMMON_FIELDS = array( 'title', 'title_provisional', 'kind', 'kepea', 'kepea_note', 'program', 'period', 'partners', 'sdgs', 'description', 'places', 'audience', 'visit', 'visitor', 'diffusion', 'diffusion_other', 'evidence' );
+
+	/** Η «ρίζα» της ομάδας κοινού θέματος. */
+	public static function theme_root( $dep ) {
+		return (int) ( $dep->theme_of ?? 0 ) ? (int) $dep->theme_of : (int) $dep->id;
+	}
+
+	/** Οι άλλες δράσεις (άλλων τάξεων) με το ίδιο κοινό θέμα. */
+	public static function theme_siblings( $dep ) {
+		global $wpdb;
+		$root = self::theme_root( $dep );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE ( id = %d OR theme_of = %d ) AND id <> %d ORDER BY class_id, id', $root, $root, $dep->id ) );
+		return array_map( array( __CLASS__, 'decode' ), $rows );
+	}
+
+	/** «Κοινό θέμα με: Ε΄» για λίστες. Κενό αν δεν υπάρχει. */
+	public static function theme_note( $dep ) {
+		$labs = array();
+		foreach ( self::theme_siblings( $dep ) as $d ) {
+			$c = SD_Data::get_class( $d->class_id );
+			if ( $c ) {
+				$labs[] = SD_Data::class_label( $c );
+			}
+		}
+		return $labs ? 'Κοινό θέμα με: ' . implode( ', ', array_unique( $labs ) ) : '';
+	}
+
+	/** Σύνδεση της $dep με την ομάδα θέματος της $other. */
+	private static function theme_link( $dep, $other ) {
+		global $wpdb;
+		$root = self::theme_root( $other );
+		if ( $root === (int) $dep->id ) {
+			return;
+		}
+		// Αν η $dep ήταν ρίζα άλλης ομάδας, περνούν κι εκείνες στη νέα.
+		$wpdb->update( self::t(), array( 'theme_of' => $root ), array( 'theme_of' => (int) $dep->id ) );
+		$wpdb->update( self::t(), array( 'theme_of' => $root ), array( 'id' => (int) $dep->id ) );
+	}
+
+	/** Αποσύνδεση της $dep από το κοινό θέμα (οι υπόλοιπες μένουν συνδεδεμένες μεταξύ τους). */
+	private static function theme_unlink( $dep ) {
+		global $wpdb;
+		if ( (int) ( $dep->theme_of ?? 0 ) ) {
+			$wpdb->update( self::t(), array( 'theme_of' => 0 ), array( 'id' => (int) $dep->id ) );
+			return;
+		}
+		$kids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM ' . self::t() . ' WHERE theme_of = %d ORDER BY id', $dep->id ) );
+		if ( $kids ) {
+			$new = (int) array_shift( $kids );
+			$wpdb->update( self::t(), array( 'theme_of' => 0 ), array( 'id' => $new ) );
+			$wpdb->update( self::t(), array( 'theme_of' => $new ), array( 'theme_of' => (int) $dep->id ) );
+		}
+	}
+
+	/** Αντιγραφή των κοινών στοιχείων από τη $src στη $dep. */
+	private static function theme_copy( $dep, $src ) {
+		global $wpdb;
+		$data = array();
+		foreach ( self::COMMON_FIELDS as $k ) {
+			$data[ $k ] = $src->$k;
+		}
+		$data['updated_at'] = current_time( 'mysql' );
+		$wpdb->update( self::t(), $data, array( 'id' => (int) $dep->id ) );
+	}
+
+	/** Δράση άλλης τάξης της ίδιας χρονιάς με τον ίδιο τίτλο (για αυτόματη σύνδεση θέματος). */
+	private static function same_title_elsewhere( $class, $title ) {
+		$key  = trim( SD_Link::norm( $title ) );
+		$best = null;
+		foreach ( self::of_year( $class->year_id ) as $d ) {
+			if ( (int) $d->class_id !== (int) $class->id && ! in_array( (int) $class->id, self::extra_ids( $d ), true ) && trim( SD_Link::norm( $d->title ) ) === $key ) {
+				// Πηγή για την αντιγραφή: η πιο συμπληρωμένη.
+				if ( ! $best || mb_strlen( $d->description ) > mb_strlen( $best->description ) ) {
+					$best = $d;
+				}
+			}
+		}
+		return $best;
+	}
+
+	/**
+	 * Χωρισμός κοινού εντύπου: κάθε τμήμα του «Συμμετέχουν» παίρνει δικό του Έντυπο 2
+	 * (αντίγραφο όλων των στοιχείων, με τις δικές του ώρες), συνδεδεμένο ως κοινό θέμα.
+	 * Επιστρέφει τα νέα ids.
+	 */
+	private static function split( $dep ) {
+		global $wpdb;
+		$raw  = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE id = %d', $dep->id ), ARRAY_A );
+		$root = self::theme_root( $dep );
+		$now  = current_time( 'mysql' );
+		$new  = array();
+		foreach ( self::extra_ids( $dep ) as $cid ) {
+			$rows = array();
+			foreach ( self::rows_of( $dep, $cid ) as $r ) {
+				$r['class'] = 0;
+				$rows[]     = $r;
+			}
+			$row                  = $raw;
+			unset( $row['id'] );
+			$row['class_id']      = (int) $cid;
+			$row['extra_classes'] = '';
+			$row['hours_rows']    = wp_json_encode( $rows );
+			$row['theme_of']      = $root;
+			$row['f1a_unit']      = 0;
+			$row['created_at']    = $now;
+			$row['updated_at']    = $now;
+			$wpdb->insert( self::t(), $row );
+			$new[ (int) $cid ] = (int) $wpdb->insert_id;
+		}
+		$own = array();
+		foreach ( self::rows_of( $dep, $dep->class_id ) as $r ) {
+			$r['class'] = 0;
+			$own[]      = $r;
+		}
+		$wpdb->update( self::t(), array( 'extra_classes' => '', 'hours_rows' => wp_json_encode( $own ), 'updated_at' => $now ), array( 'id' => (int) $dep->id ) );
+		return $new;
+	}
+
 	/** Τα τμήματα της δράσης, πρώτο αυτό που τη συντάσσει. */
 	public static function class_ids( $dep ) {
 		return array_values( array_unique( array_merge( array( (int) $dep->class_id ), self::extra_ids( $dep ) ) ) );
@@ -474,7 +593,7 @@ class SD_Citizen {
 
 	public static function handle( $do ) {
 		global $wpdb;
-		if ( ! in_array( $do, array( 'dep_create', 'dep_save', 'dep_submit', 'dep_review', 'dep_delete' ), true ) ) {
+		if ( ! in_array( $do, array( 'dep_create', 'dep_save', 'dep_submit', 'dep_review', 'dep_delete', 'dep_theme_link', 'dep_theme_copy', 'dep_theme_unlink', 'dep_split' ), true ) ) {
 			return null;
 		}
 		$list = SD_Frontend::url( 'politis' );
@@ -493,9 +612,11 @@ class SD_Citizen {
 				return array( new WP_Error( 'sd', 'Η δράση «' . $dup->title . '» υπάρχει ήδη ως κοινή δράση με το τμήμα σας· τη συντάσσει το ' . SD_Data::class_label( SD_Data::get_class( $dup->class_id ) ) . '. Ανοίξτε εκείνη από τη λίστα· δεν χρειάζεται δεύτερο έντυπο.' ), $list );
 			}
 			$now = current_time( 'mysql' );
+			$src = self::same_title_elsewhere( $class, $title );
 			$wpdb->insert(
 				self::t(),
 				array(
+					'theme_of'    => $src ? self::theme_root( $src ) : 0,
 					'year_id'     => (int) $class->year_id,
 					'class_id'    => (int) $class->id,
 					'owner_id'    => get_current_user_id(),
@@ -513,7 +634,12 @@ class SD_Citizen {
 					'updated_at'  => $now,
 				)
 			);
-			return array( true, SD_Frontend::url( 'politis', array( 'id' => (int) $wpdb->insert_id ) ) );
+			$new_id = (int) $wpdb->insert_id;
+			if ( $src ) {
+				// Ίδιο θέμα με δράση άλλης τάξης: συνδέεται ως «κοινό θέμα» και παίρνει τα κοινά στοιχεία.
+				self::theme_copy( self::get( $new_id ), $src );
+			}
+			return array( true, SD_Frontend::url( 'politis', array( 'id' => $new_id ) ) );
 		}
 
 		$dep = self::get( isset( $_POST['dep_id'] ) ? absint( $_POST['dep_id'] ) : 0 );
@@ -568,6 +694,42 @@ class SD_Citizen {
 			return array( new WP_Error( 'sd', 'Το έντυπο δεν μπορεί να αλλάξει τώρα (επεξεργάζεται όσο είναι πρόχειρο ή έχει επιστραφεί).' ), $back );
 		}
 
+		if ( 'dep_theme_link' === $do || 'dep_theme_copy' === $do ) {
+			$other = self::get( isset( $_POST['other_id'] ) ? absint( $_POST['other_id'] ) : 0 );
+			if ( ! $other || (int) $other->year_id !== (int) $dep->year_id || (int) $other->class_id === (int) $dep->class_id ) {
+				return array( new WP_Error( 'sd', 'Διαλέξτε δράση άλλης τάξης της ίδιας χρονιάς.' ), $back );
+			}
+			if ( 'dep_theme_link' === $do ) {
+				self::theme_link( $dep, $other );
+			} elseif ( self::theme_root( $other ) === self::theme_root( $dep ) ) {
+				self::theme_copy( $dep, $other );
+			}
+			return array( true, $back );
+		}
+
+		if ( 'dep_theme_unlink' === $do ) {
+			self::theme_unlink( $dep );
+			return array( true, $back );
+		}
+
+		if ( 'dep_split' === $do ) {
+			if ( ! current_user_can( SD_Roles::CAP_MANAGE ) || ! self::extra_ids( $dep ) ) {
+				return array( new WP_Error( 'sd', 'Ο χωρισμός γίνεται από τη Διεύθυνση, σε δράση με «Συμμετέχουν και άλλα τμήματα».' ), $back );
+			}
+			$note = self::text( 'split_note' );
+			$new  = self::split( $dep );
+			if ( '' !== trim( $note ) ) {
+				foreach ( $new as $cid => $nid ) {
+					$wpdb->update( self::t(), array( 'status' => 'epistrafike', 'review_note' => $note, 'reviewed_by' => get_current_user_id(), 'reviewed_at' => current_time( 'mysql' ) ), array( 'id' => $nid ) );
+					SD_Notify::decided( 'Έντυπο 2 «' . $dep->title . '»', array( $cid ), 0, true, $note, SD_Frontend::url( 'politis', array( 'id' => $nid ) ) );
+				}
+			}
+			if ( ! empty( $_POST['keep_ok'] ) && 'epistrafike' === $dep->status ) {
+				$wpdb->update( self::t(), array( 'status' => 'elegxthike', 'review_note' => '' ), array( 'id' => (int) $dep->id ) );
+			}
+			return array( true, $back );
+		}
+
 		if ( 'dep_delete' === $do ) {
 			if ( 'proxeiro' !== $dep->status && ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
 				return array( new WP_Error( 'sd', 'Διαγράφεται μόνο πρόχειρη δράση.' ), $back );
@@ -578,6 +740,7 @@ class SD_Citizen {
 				$wpdb->update( SD_Requests::t(), array( 'citizen_id' => (int) $keep->id ), array( 'citizen_id' => (int) $dep->id ) );
 				$wpdb->update( SD_Map::t(), array( 'citizen_id' => (int) $keep->id ), array( 'citizen_id' => (int) $dep->id ) );
 			}
+			self::theme_unlink( $dep );
 			$wpdb->delete( self::t(), array( 'id' => $dep->id ) );
 			return array( true, $list );
 		}
@@ -794,7 +957,7 @@ class SD_Citizen {
 			}
 			echo '</td><td>';
 			foreach ( $deps as $d ) {
-				$sn = self::shared_note( $d, $c );
+				$sn = trim( self::shared_note( $d, $c ) . ( self::theme_note( $d ) ? ' · ' . self::theme_note( $d ) : '' ), ' ·' );
 				echo '<div><a href="' . esc_url( SD_Frontend::url( 'politis', array( 'id' => $d->id ) ) ) . '">' . esc_html( $d->title ) . '</a> ' . self::badge( $d->status ) . ( 'alli' !== $d->kind ? ' <span class="sd-badge">' . esc_html( self::KINDS[ $d->kind ] ) . '</span>' : '' ) . ( $sn ? ' <span class="sd-meta">' . esc_html( $sn ) . '</span>' : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			}
 			echo '</td><td>';
@@ -805,6 +968,61 @@ class SD_Citizen {
 			echo '</td></tr>';
 		}
 		echo '</tbody></table>';
+	}
+
+	/** Κάρτα «Κοινό θέμα με άλλη τάξη» και (για τη Διεύθυνση) χωρισμός κοινού εντύπου. */
+	private static function render_theme( $dep, $class, $edit ) {
+		$sib   = self::theme_siblings( $dep );
+		$extra = self::extra_ids( $dep );
+		$cands = array();
+		foreach ( self::of_year( $class->year_id ) as $d ) {
+			if ( (int) $d->class_id !== (int) $class->id && self::theme_root( $d ) !== self::theme_root( $dep ) ) {
+				$cands[] = $d;
+			}
+		}
+		$split = current_user_can( SD_Roles::CAP_MANAGE ) && $extra;
+		if ( ! $sib && ! $split && ( ! $edit || ! $cands ) ) {
+			return;
+		}
+		echo '<details class="sd-card sd-field"' . ( $sib || $split ? ' open' : '' ) . '><summary>Κοινό θέμα με άλλη τάξη</summary>';
+		echo '<p class="sd-help">Κοινό θέμα, χωριστό έντυπο: κάθε τάξη έχει το δικό της Έντυπο 2, με τα δικά της μαθήματα και 10 ώρες και στόχους για την ηλικία της. Τα έντυπα συνδέονται, ώστε να φαίνονται μαζί. Τα κοινά στοιχεία (τίτλος, περιγραφή, φορείς, επίσκεψη, διάχυση) μπορούν να αντιγραφούν.</p>';
+		if ( $sib ) {
+			echo '<ul>';
+			foreach ( $sib as $d ) {
+				echo '<li><strong>' . esc_html( SD_Data::class_label( SD_Data::get_class( $d->class_id ) ) ) . '</strong>: <a href="' . esc_url( SD_Frontend::url( 'politis', array( 'id' => (int) $d->id ) ) ) . '">' . esc_html( $d->title ) . '</a> ' . self::badge( $d->status ); // phpcs:ignore WordPress.Security.EscapeOutput
+				if ( $edit ) {
+					SD_Frontend::form_open( 'dep_theme_copy', ' style="display:inline"' );
+					echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><input type="hidden" name="other_id" value="' . (int) $d->id . '"> <button class="sd-button sd-small" type="submit" onclick="return confirm(\'Αντιγραφή των κοινών στοιχείων (τίτλος, περιγραφή, φορείς, ΣΒΑ, χώροι, επίσκεψη, διάχυση, τεκμήρια) από αυτή τη δράση; Όσα έχετε γράψει σε αυτά τα πεδία αντικαθίστανται. Στόχοι, στάδια και ώρες δεν αλλάζουν.\');">Αντιγραφή κοινών στοιχείων</button></form>';
+				}
+				echo '</li>';
+			}
+			echo '</ul>';
+			if ( $edit ) {
+				SD_Frontend::form_open( 'dep_theme_unlink' );
+				echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><button class="sd-button sd-small sd-quiet" type="submit">Αποσύνδεση από το κοινό θέμα</button></form>';
+			}
+		} elseif ( $edit && $cands ) {
+			SD_Frontend::form_open( 'dep_theme_link' );
+			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><div class="sd-row"><label class="sd-grow">Ίδιο θέμα με τη δράση <select name="other_id">';
+			foreach ( $cands as $d ) {
+				echo '<option value="' . (int) $d->id . '">' . esc_html( SD_Data::class_label( SD_Data::get_class( $d->class_id ) ) . ': ' . $d->title ) . '</option>';
+			}
+			echo '</select></label><button class="sd-button sd-small" type="submit">Σύνδεση</button></div></form>';
+		}
+		if ( $split ) {
+			$labs = array_map( function ( $cid ) {
+				return SD_Data::class_label( SD_Data::get_class( $cid ) );
+			}, $extra );
+			echo '<hr><h4>Χωρισμός σε χωριστά έντυπα (Διεύθυνση)</h4><p class="sd-help">Αυτό το έντυπο είναι κοινό για ' . esc_html( implode( ', ', $labs ) ) . '. Με τον χωρισμό, κάθε τμήμα παίρνει δικό του Έντυπο 2 (αντίγραφο όλων των στοιχείων, με τις δικές του ώρες) και συνδέεται εδώ ως κοινό θέμα. Ύστερα κάθε τάξη προσαρμόζει στόχους και στάδια στην ηλικία της.</p>';
+			SD_Frontend::form_open( 'dep_split' );
+			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '">';
+			echo '<label class="sd-block">Σχόλιο προς ' . esc_html( implode( ', ', $labs ) ) . ' (προαιρετικό· αν το γράψετε, τα νέα έντυπα επιστρέφονται για συμπλήρωση και φεύγει email μόνο σε αυτά τα τμήματα)<textarea name="split_note" rows="3"></textarea></label>';
+			if ( 'epistrafike' === $dep->status ) {
+				echo '<label class="sd-inline"><input type="checkbox" name="keep_ok" value="1"> Το έντυπο του ' . esc_html( SD_Data::class_label( $class ) ) . ' επανέρχεται σε «Ελέγχθηκε» (επιστράφηκε μόνο για το άλλο τμήμα)</label>';
+			}
+			echo '<p><button class="sd-button" type="submit" onclick="return confirm(\'Χωρισμός σε χωριστά έντυπα ανά τμήμα;\');">Χωρισμός</button></p></form>';
+		}
+		echo '</details>';
 	}
 
 	private static function render_form( $id ) {
@@ -839,6 +1057,8 @@ class SD_Citizen {
 			}
 			echo '</ul></section>';
 		}
+
+		self::render_theme( $dep, $class, $edit );
 
 		SD_Ai::render_box( $dep, $class );
 		if ( $edit ) {
@@ -880,7 +1100,7 @@ class SD_Citizen {
 		$others = SD_Data::classes( (int) $class->year_id );
 		if ( count( $others ) > 1 ) {
 			$extra = self::extra_ids( $dep );
-			echo '<section class="sd-card"><fieldset class="sd-field"><legend>Συμμετέχουν και άλλα τμήματα;</legend><p class="sd-help">Αν η ίδια δράση υλοποιείται από κοινού με άλλα τμήματα, σημειώστε τα. Η δράση θα εμφανίζεται και στην Αποτίμηση (Έντυπο 4) και στα έντυπα εκείνων των τμημάτων· το Έντυπο 2 το συντάσσει και το υποβάλλει αυτό το τμήμα.</p><div class="sd-chips">';
+			echo '<section class="sd-card"><fieldset class="sd-field"><legend>Ένα κοινό έντυπο με άλλα τμήματα;</legend><p class="sd-help">Μόνο αν η δράση γίνεται πραγματικά ως μία, με τους ίδιους στόχους (π.χ. δύο τμήματα της ίδιας τάξης). Το Έντυπο 2 το συντάσσει αυτό το τμήμα. <strong>Αν κάθε τάξη έχει δικά της μαθήματα ή στόχους, μην τα σημειώσετε εδώ:</strong> κάθε τάξη φτιάχνει δική της δράση με τον ίδιο τίτλο και συνδέεται αυτόματα ως «Κοινό θέμα».</p><div class="sd-chips">';
 			foreach ( $others as $c ) {
 				if ( (int) $c->id === (int) $class->id ) {
 					continue;
