@@ -333,6 +333,25 @@ class SD_F4 {
 		}
 	}
 
+	/** Οι επισκέψεις και οι φορείς της χρονιάς για το τμήμα (και όσες έγιναν από κοινού με άλλα). */
+	public static function visits( $class ) {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . SD_Requests::t() . " WHERE year_id = %d AND status IN ('ypovlithike','egkrithike') AND ( class_id = %d OR FIND_IN_SET( %d, extra_classes ) ) ORDER BY event_date, id", $class->year_id, $class->id, $class->id ) );
+	}
+
+	private static function visits_card( $class ) {
+		$rows = self::visits( $class );
+		if ( ! $rows ) {
+			return;
+		}
+		echo '<details class="sd-card"><summary><strong>Επισκέψεις και φορείς της χρονιάς (' . count( $rows ) . ')</strong> <span class="sd-meta">για να τις αναφέρετε στη διάχυση και στις συνεργασίες</span></summary><ul class="sd-list">';
+		foreach ( $rows as $r ) {
+			$what = 'A' === $r->part ? $r->destination : $r->b_person;
+			echo '<li>' . esc_html( ( $r->event_date ? mysql2date( 'd/m/Y', $r->event_date ) . ' · ' : '' ) . ( 'A' === $r->part ? 'Επίσκεψη: ' : 'Φορέας στο σχολείο: ' ) . $what ) . ' · <span class="sd-meta">' . esc_html( SD_Requests::classes_label( $r ) ) . '</span> ' . SD_Requests::badge( $r->status ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		}
+		echo '</ul></details>';
+	}
+
 	private static function render_form( $class_id ) {
 		$class = SD_Data::get_class( $class_id );
 		if ( ! $class || ! self::can_view( $class ) ) {
@@ -359,6 +378,8 @@ class SD_F4 {
 			echo '<p class="sd-notice sd-ok">Τα πεδία προσυμπληρώθηκαν από το Έντυπο 1Α και το Έντυπο 2. Ελέγξτε τα και πατήστε «Αποθήκευση».</p>';
 		}
 
+		self::visits_card( $class );
+
 		echo '<form method="post" class="sd-form"' . ( $edit ? ' data-stepper data-autosave="full"' : ' data-stepper' ) . '>';
 		wp_nonce_field( SD_Frontend::NONCE );
 		echo '<input type="hidden" name="sd_do" value="f4_save"><input type="hidden" name="class_id" value="' . (int) $class->id . '">';
@@ -377,7 +398,11 @@ class SD_F4 {
 			echo '<p>Το τμήμα δεν έχει Δράση Ενεργού Πολίτη (Έντυπο 2).</p>';
 		}
 		foreach ( $dlist as $d ) {
-			$x = $deps[ $d->id ] ?? array();
+			$x  = $deps[ $d->id ] ?? array();
+			$sn = SD_Citizen::shared_note( $d, $class );
+			if ( $sn ) {
+				echo '<p class="sd-meta">«' . esc_html( $d->title ) . '» · ' . esc_html( $sn ) . '. Συμπληρώστε τα στοιχεία για αυτό το τμήμα.</p>';
+			}
 			$n = 'dep[' . (int) $d->id . ']';
 			echo '<fieldset class="sd-card"><legend>' . esc_html( $d->title ) . ' · ' . esc_html( SD_Citizen::KINDS[ $d->kind ] ?? '' ) . '</legend>';
 			echo '<label class="sd-block">Θεματικό πεδίο ΠΣ (για το myschool) <input name="' . $n . '[field]" value="' . esc_attr( $x['field'] ?? '' ) . '"' . $dis . '></label>'; // phpcs:ignore WordPress.Security.EscapeOutput

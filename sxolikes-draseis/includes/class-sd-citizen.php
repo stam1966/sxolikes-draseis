@@ -180,9 +180,52 @@ class SD_Citizen {
 		return $row ? self::decode( $row ) : null;
 	}
 
-	public static function of_class( $class_id ) {
+	/**
+	 * Οι δράσεις ενός τμήματος. Με $shared (προεπιλογή) και όσες κάνει από κοινού
+	 * με άλλο τμήμα (το τμήμα δηλώθηκε στο «Συμμετέχουν και άλλα τμήματα»).
+	 */
+	public static function of_class( $class_id, $shared = true ) {
 		global $wpdb;
-		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE class_id = %d ORDER BY id', $class_id ) ) );
+		$sql = $shared
+			? $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE class_id = %d OR FIND_IN_SET( %d, extra_classes ) ORDER BY id', $class_id, $class_id )
+			: $wpdb->prepare( 'SELECT * FROM ' . self::t() . ' WHERE class_id = %d ORDER BY id', $class_id );
+		return array_map( array( __CLASS__, 'decode' ), $wpdb->get_results( $sql ) );
+	}
+
+	/** Τα επιπλέον τμήματα μιας δράσης (ids). */
+	public static function extra_ids( $dep ) {
+		return $dep && '' !== (string) ( $dep->extra_classes ?? '' ) ? array_values( array_filter( array_map( 'intval', explode( ',', $dep->extra_classes ) ) ) ) : array();
+	}
+
+	/** «Από κοινού με …» για τη δράση, όπως φαίνεται στο τμήμα $class. Κενό αν δεν είναι κοινή. */
+	public static function shared_note( $dep, $class ) {
+		$ids = array_merge( array( (int) $dep->class_id ), self::extra_ids( $dep ) );
+		if ( count( $ids ) < 2 ) {
+			return '';
+		}
+		$others = array();
+		foreach ( $ids as $cid ) {
+			if ( (int) $cid !== (int) $class->id ) {
+				$c = SD_Data::get_class( $cid );
+				if ( $c ) {
+					$others[] = SD_Data::class_label( $c );
+				}
+			}
+		}
+		return 'Από κοινού με: ' . implode( ', ', $others ) . ( (int) $dep->class_id !== (int) $class->id ? ' (το έντυπο το συντάσσει το ' . SD_Data::class_label( SD_Data::get_class( $dep->class_id ) ) . ')' : '' );
+	}
+
+	/** Βλέπει τη δράση: και οι εκπαιδευτικοί των τμημάτων που συμμετέχουν. */
+	public static function can_view_dep( $dep ) {
+		if ( current_user_can( SD_Roles::CAP_REVIEW ) ) {
+			return true;
+		}
+		foreach ( array_merge( array( (int) $dep->class_id ), self::extra_ids( $dep ) ) as $cid ) {
+			if ( SD_Workshops::is_class_teacher( $cid ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static function of_year( $year_id ) {
@@ -479,11 +522,19 @@ class SD_Citizen {
 				$_POST['kepea_note'] = $prog['title'];
 			}
 		}
-		$unit = isset( $_POST['f1a_unit'] ) ? absint( $_POST['f1a_unit'] ) : 0;
+		$unit  = isset( $_POST['f1a_unit'] ) ? absint( $_POST['f1a_unit'] ) : 0;
+		$extra = array();
+		foreach ( isset( $_POST['extra_classes'] ) && is_array( $_POST['extra_classes'] ) ? array_map( 'absint', wp_unslash( $_POST['extra_classes'] ) ) : array() as $cid ) { // phpcs:ignore WordPress.Security
+			$c = SD_Data::get_class( $cid );
+			if ( $c && (int) $c->year_id === (int) $class->year_id && (int) $c->id !== (int) $class->id ) {
+				$extra[] = (int) $c->id;
+			}
+		}
 		$wpdb->update(
 			self::t(),
 			array(
 				'title'             => self::text( 'title', false ),
+				'extra_classes'     => implode( ',', array_unique( $extra ) ),
 				'title_provisional' => empty( $_POST['title_provisional'] ) ? 0 : 1,
 				'kind'              => isset( self::KINDS[ $kind ] ) ? $kind : 'alli',
 				'kepea'             => empty( $_POST['kepea'] ) ? 0 : 1,
@@ -610,10 +661,11 @@ class SD_Citizen {
 			}
 			echo '</td><td>';
 			foreach ( $deps as $d ) {
-				echo '<div><a href="' . esc_url( SD_Frontend::url( 'politis', array( 'id' => $d->id ) ) ) . '">' . esc_html( $d->title ) . '</a> ' . self::badge( $d->status ) . ( 'alli' !== $d->kind ? ' <span class="sd-badge">' . esc_html( self::KINDS[ $d->kind ] ) . '</span>' : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				$sn = self::shared_note( $d, $c );
+				echo '<div><a href="' . esc_url( SD_Frontend::url( 'politis', array( 'id' => $d->id ) ) ) . '">' . esc_html( $d->title ) . '</a> ' . self::badge( $d->status ) . ( 'alli' !== $d->kind ? ' <span class="sd-badge">' . esc_html( self::KINDS[ $d->kind ] ) . '</span>' : '' ) . ( $sn ? ' <span class="sd-meta">' . esc_html( $sn ) . '</span>' : '' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput
 			}
 			echo '</td><td>';
-			if ( self::can_edit( $c, null ) && count( $deps ) < 3 ) {
+			if ( self::can_edit( $c, null ) && count( self::of_class( $c->id, false ) ) < 3 ) {
 				SD_Frontend::form_open( 'dep_create' );
 				echo '<input type="hidden" name="class_id" value="' . (int) $c->id . '"><div class="sd-row"><input name="title" placeholder="Προσωρινός τίτλος" required> <button class="sd-button sd-small" type="submit">Νέα δράση</button></div></form>';
 			}
@@ -625,7 +677,7 @@ class SD_Citizen {
 	private static function render_form( $id ) {
 		$dep   = self::get( $id );
 		$class = $dep ? SD_Data::get_class( $dep->class_id ) : null;
-		if ( ! $dep || ! $class || ! self::can_view( $class ) ) {
+		if ( ! $dep || ! $class || ! self::can_view_dep( $dep ) ) {
 			echo '<p class="sd-notice sd-error">Δεν έχετε πρόσβαση σε αυτή τη δράση.</p>';
 			return;
 		}
@@ -637,6 +689,10 @@ class SD_Citizen {
 		echo SD_Docs::grid( array( SD_Docs::f2( $dep ), SD_Docs::card( array( 'type' => 'f2p', 'id' => $dep->id, 'title' => 'Πρότυπο Ανάπτυξης Δράσης', 'sub' => 'Για την πλατφόρμα', 'state' => 'ready', 'pct' => 100 ) ) ), 'Τι βγαίνει από αυτή τη σελίδα' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<h2>Έντυπο 2 · ' . esc_html( SD_Data::class_label( $class ) ) . ': ' . esc_html( $dep->title ) . ' ' . self::badge( $dep->status ) . '</h2>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<p class="sd-meta">Ηλικιακό επίπεδο ΠΣ: ' . esc_html( self::age_group( $class->grade ) ) . '</p>';
+		$note = self::shared_note( $dep, $class );
+		if ( $note ) {
+			echo '<p class="sd-notice sd-ok">' . esc_html( $note ) . '</p>';
+		}
 
 		if ( 'epistrafike' === $dep->status && $dep->review_note ) {
 			echo '<p class="sd-notice sd-error"><strong>Σχόλια ελέγχου:</strong> ' . nl2br( esc_html( $dep->review_note ) ) . '</p>';
@@ -687,6 +743,19 @@ class SD_Citizen {
 		echo '<p class="sd-help">Με πρόγραμμα ΚΕΠΕΑ σημειώνεται αυτόματα η συνεργασία. Τα προγράμματα με «Τοπ. Ιστορία / Τοπ. Γεωγραφία» μετρούν για την υποχρεωτική δράση, αν οι ώρες δοθούν στο αντίστοιχο μάθημα.</p>';
 		echo '<label class="sd-block">Περίοδος υλοποίησης <input name="period" maxlength="100" value="' . esc_attr( $dep->period ) . '" placeholder="π.χ. Φεβρουάριος – Απρίλιος 2027"' . $ro . '></label>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		echo '<label class="sd-block">Συνεργαζόμενοι/ες εκπαιδευτικοί, τάξεις ή σχολεία<textarea name="partners" rows="2"' . $ro . '>' . esc_textarea( $dep->partners ) . '</textarea></label></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
+
+		$others = SD_Data::classes( (int) $class->year_id );
+		if ( count( $others ) > 1 ) {
+			$extra = self::extra_ids( $dep );
+			echo '<section class="sd-card"><fieldset class="sd-field"><legend>Συμμετέχουν και άλλα τμήματα;</legend><p class="sd-help">Αν η ίδια δράση υλοποιείται από κοινού με άλλα τμήματα, σημειώστε τα. Η δράση θα εμφανίζεται και στην Αποτίμηση (Έντυπο 4) και στα έντυπα εκείνων των τμημάτων· το Έντυπο 2 το συντάσσει και το υποβάλλει αυτό το τμήμα.</p><div class="sd-chips">';
+			foreach ( $others as $c ) {
+				if ( (int) $c->id === (int) $class->id ) {
+					continue;
+				}
+				echo '<label class="sd-chip"><input type="checkbox" name="extra_classes[]" value="' . (int) $c->id . '"' . checked( in_array( (int) $c->id, $extra, true ), true, false ) . $ro . '><span>' . esc_html( SD_Data::class_label( $c ) ) . '</span></label>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			}
+			echo '</div></fieldset></section>';
+		}
 
 		/* Β. ΣΒΑ */
 		echo '<section class="sd-card" data-step="Θεματικό πεδίο (ΣΒΑ)"><h3>Β. Θεματικό πεδίο του Προγράμματος Σπουδών (ΣΒΑ)</h3><p class="sd-help">Ένα ή περισσότερα. Καταχωρίζεται στο myschool στο τέλος της χρονιάς.</p>';

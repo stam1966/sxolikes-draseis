@@ -177,6 +177,7 @@ class SD_Data {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				year_id bigint(20) unsigned NOT NULL,
 				class_id bigint(20) unsigned NOT NULL,
+				extra_classes varchar(255) NOT NULL DEFAULT '',
 				owner_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				status varchar(12) NOT NULL DEFAULT 'proxeiro',
 				title varchar(255) NOT NULL DEFAULT '',

@@ -151,7 +151,7 @@ class SD_Notify {
 			if ( $f && 'ypovlithike' === $f->status && self::may_review( $f->submitted_by, $c->id, $user_id ) ) {
 				$out[] = array( 'Έντυπο 1Α · ' . $label, SD_Frontend::url( 'ergastiria', array( 'class' => $c->id ) ) );
 			}
-			foreach ( SD_Citizen::of_class( $c->id ) as $d ) {
+			foreach ( SD_Citizen::of_class( $c->id, false ) as $d ) {
 				if ( 'ypovlithike' === $d->status && self::may_review( $d->submitted_by, $c->id, $user_id ) ) {
 					$out[] = array( 'Έντυπο 2 «' . $d->title . '» · ' . $label, SD_Frontend::url( 'politis', array( 'id' => $d->id ) ) );
 				}
