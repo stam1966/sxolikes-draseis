@@ -76,8 +76,8 @@ class SD_AiField {
 			return null;
 		}
 		$back = SD_Frontend::url( 'rythmiseis' ) . '#ai';
-		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
-			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση αλλάζει αυτή τη ρύθμιση.' ), $back );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return array( new WP_Error( 'sd', 'Αυτή η ρύθμιση είναι μόνο για τον Διαχειριστή.' ), $back );
 		}
 		$c = self::cfg();
 		if ( 'ai_save' === $do ) {

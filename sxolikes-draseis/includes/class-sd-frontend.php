@@ -24,6 +24,7 @@ class SD_Frontend {
 			'aitimata'   => array( 'Επισκέψεις', SD_Roles::CAP_ACCESS, '3' ),
 			'apotimisi'  => array( 'Αποτίμηση', SD_Roles::CAP_ACCESS, '4' ),
 			'xartis'     => array( 'Χάρτης τόπου', SD_Roles::CAP_ACCESS, '' ),
+			'praxeis'    => array( 'Πράξεις', SD_Roles::CAP_MANAGE, '' ),
 			'exagoges'   => array( 'Εξαγωγές', SD_Roles::CAP_REVIEW, '' ),
 			'taxeis'     => array( 'Τμήματα', SD_Roles::CAP_MANAGE, 'admin' ),
 			'xristes'    => array( 'Χρήστες', SD_Roles::CAP_MANAGE, 'admin' ),
@@ -276,6 +277,9 @@ class SD_Frontend {
 				break;
 			case 'apotimisi':
 				SD_F4::render();
+				break;
+			case 'praxeis':
+				SD_Praktika::render();
 				break;
 			case 'exagoges':
 				SD_Exports::render();

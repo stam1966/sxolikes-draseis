@@ -18,6 +18,10 @@ class SD_Settings {
 		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
 			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση αλλάζει τις ρυθμίσεις.' ), $back );
 		}
+		$tech = current_user_can( 'manage_options' );
+		if ( in_array( $do, array( 'load_place_card', 'update_check' ), true ) && ! $tech ) {
+			return array( new WP_Error( 'sd', 'Αυτή η ρύθμιση είναι μόνο για τον Διαχειριστή.' ), $back );
+		}
 		if ( 'load_place_card' === $do ) {
 			$card = file_get_contents( SD_DIR . 'data/karta-topou.txt' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 			if ( ! $card ) {
@@ -37,10 +41,10 @@ class SD_Settings {
 			update_option( 'sd_school_name', $name );
 		}
 		// Κάθε ενότητα των ρυθμίσεων έχει δική της φόρμα: αλλάζουν μόνο όσα πεδία στάλθηκαν.
-		if ( isset( $_POST['logo_url'] ) ) {
+		if ( isset( $_POST['logo_url'] ) && $tech ) {
 			update_option( 'sd_logo_url', esc_url_raw( trim( wp_unslash( $_POST['logo_url'] ) ), array( 'https', 'http' ) ) );
 		}
-		if ( isset( $_POST['place_card'] ) ) {
+		if ( isset( $_POST['place_card'] ) && $tech ) {
 			update_option( SD_Ai::OPT_PLACE, $card );
 		}
 		if ( ! isset( $_POST['deadline_f1a'] ) ) {
@@ -82,6 +86,8 @@ class SD_Settings {
 
 	public static function render() {
 		echo '<h2>Ρυθμίσεις</h2>';
+		// Τα τεχνικά (λογότυπο, είσοδος από την ιστοσελίδα, βοηθός AI, κάρτα τόπου, ενημερώσεις) μόνο για τον Διαχειριστή.
+		$tech = current_user_can( 'manage_options' );
 		echo '<p class="sd-help">Κάθε ενότητα ανοίγει με ένα κλικ. Στην κεφαλίδα της φαίνεται η τρέχουσα κατάσταση.</p>';
 		$dl   = array();
 		foreach ( array( '1Α' => SD_Workshops::deadline(), 'Έντ. 4' => SD_F4::deadline() ) as $k => $d ) {
@@ -94,7 +100,9 @@ class SD_Settings {
 		echo SD_Docs::fold_open( 'Σχολείο και προθεσμίες', '<span>' . esc_html( SD_Frontend::school_name() ) . '</span>' . implode( '', $dl ), true, 'id="vasika"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		SD_Frontend::form_open( 'save_settings' );
 		echo '<label class="sd-block">Όνομα σχολείου (κεφαλίδα και εκτυπώσεις) <input name="school_name" value="' . esc_attr( SD_Frontend::school_name() ) . '"></label>';
-		echo '<label class="sd-block">Λογότυπο σχολείου (διεύθυνση εικόνας, π.χ. το εικονίδιο της ιστοσελίδας του σχολείου· κενό = το εικονίδιο του ιστότοπου ή «ΣΔ») <input type="url" name="logo_url" value="' . esc_attr( (string) get_option( 'sd_logo_url', '' ) ) . '" placeholder="https://…/favicon-150x150.png"></label>';
+		if ( $tech ) {
+			echo '<label class="sd-block">Λογότυπο σχολείου (διεύθυνση εικόνας, π.χ. το εικονίδιο της ιστοσελίδας του σχολείου· κενό = το εικονίδιο του ιστότοπου ή «ΣΔ») <input type="url" name="logo_url" value="' . esc_attr( (string) get_option( 'sd_logo_url', '' ) ) . '" placeholder="https://…/favicon-150x150.png"></label>';
+		}
 		echo '<label class="sd-block">Προθεσμία καταχώρισης Σχεδίων Δράσης στην πλατφόρμα του ΙΕΠ (προαιρετικό) <input type="date" name="deadline_plans" value="' . esc_attr( SD_PlanUI::deadline() ) . '"></label>';
 		echo '<label class="sd-block">Προθεσμία υποβολής Εντύπου 1Α <input type="date" name="deadline_f1a" value="' . esc_attr( SD_Workshops::deadline() ) . '"></label>';
 		echo '<label class="sd-block">Προθεσμία Εντύπου 2 · Ενεργός Πολίτης (προαιρετικό) <input type="date" name="deadline_f2" value="' . esc_attr( SD_Timeline::deadline_f2() ) . '"></label>';
@@ -102,6 +110,11 @@ class SD_Settings {
 		echo '<label class="sd-block">Προθεσμία υποβολής Εντύπου 4 (αποτίμηση, προαιρετικό) <input type="date" name="deadline_f4" value="' . esc_attr( SD_F4::deadline() ) . '"></label>';
 		echo '<p class="sd-help">Οι προθεσμίες εμφανίζονται στην αρχική οθόνη κάθε εκπαιδευτικού. Όσα βήματα τις ξεπεράσουν σημειώνονται «Εκπρόθεσμο».</p>';
 		echo '<p><button class="sd-button" type="submit">Αποθήκευση</button></p></form>' . SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
+		if ( ! $tech ) {
+			SD_Notify::render_settings();
+			echo '</div><p class="sd-help">Οι τεχνικές ρυθμίσεις (βοηθός AI, κάρτα τόπου, ενημερώσεις, είσοδος από την ιστοσελίδα) φαίνονται μόνο στον Διαχειριστή.</p>';
+			return;
+		}
 		echo SD_Docs::fold_open( 'Κάρτα τόπου για τον βοηθό AI', '' !== $card ? '<span>' . (int) count( array_filter( array_map( 'trim', explode( "\n", $card ) ) ) ) . ' γραμμές</span>' : '<span>κενή</span>', false, 'id="topos"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		SD_Frontend::form_open( 'save_settings' );
 		echo '<p class="sd-help">Μνημεία, φυσικοί χώροι, φορείς, ΚΕΠΕΑ και προγράμματα της περιοχής. Μπαίνει σε κάθε prompt του βοηθού AI, ώστε οι προτάσεις να είναι ρεαλιστικές για τον τόπο μας. Χωρίς προσωπικά στοιχεία.</p>';

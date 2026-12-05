@@ -28,7 +28,7 @@ class SD_Praktika {
 	}
 
 	public static function url( $args = array() ) {
-		return SD_Frontend::url( 'aitimata', array_merge( array( 'praktika' => 1 ), $args ) );
+		return SD_Frontend::url( 'praxeis', $args );
 	}
 
 	/* =================== Κείμενα από πρότυπο =================== */
@@ -473,8 +473,8 @@ class SD_Praktika {
 
 	public static function render() {
 		$year = SD_Data::active_year();
-		echo '<p><a href="' . esc_url( SD_Frontend::url( 'aitimata' ) ) . '">← Όλα τα αιτήματα</a></p>';
-		echo '<h2>Πρακτικά Συλλόγου και προσκλήσεις</h2>';
+		echo '<h2>Πράξεις Συλλόγου και προσκλήσεις</h2>';
+		echo '<p class="sd-meta">Από τα αιτήματα των <a href="' . esc_url( SD_Frontend::url( 'aitimata' ) ) . '">Επισκέψεων</a> (Έντυπο 3).</p>';
 		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
 			echo '<p class="sd-notice sd-error">Τα πρακτικά και τις προσκλήσεις τα συντάσσει η Διεύθυνση.</p>';
 			return;
