@@ -215,8 +215,9 @@ class SD_Notify {
 		if ( $submitter ) {
 			$to[ (int) $submitter ] = get_userdata( (int) $submitter );
 		}
-		if ( $class_id ) {
-			foreach ( SD_Data::class_teachers( $class_id ) as $t ) {
+		// $class_id: ένα τμήμα ή, σε κοινή δράση, όλα τα τμήματα που συμμετέχουν.
+		foreach ( array_filter( (array) $class_id ) as $cid ) {
+			foreach ( SD_Data::class_teachers( $cid ) as $t ) {
 				$to[ (int) $t->user_id ] = get_userdata( (int) $t->user_id );
 			}
 		}

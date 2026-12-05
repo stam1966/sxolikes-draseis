@@ -539,7 +539,7 @@ class SD_Citizen {
 				),
 				array( 'id' => $dep->id )
 			);
-			SD_Notify::decided( 'Έντυπο 2 «' . $dep->title . '»', $dep->class_id, $dep->submitted_by, 'return' === $decision, $note, $back );
+			SD_Notify::decided( 'Έντυπο 2 «' . $dep->title . '»', self::class_ids( $dep ), $dep->submitted_by, 'return' === $decision, $note, $back );
 			return array( true, $back );
 		}
 
