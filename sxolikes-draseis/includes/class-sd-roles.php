@@ -3,9 +3,9 @@
  * Ρόλοι και δικαιώματα.
  *
  * Ρόλοι WordPress: Εκπαιδευτικός, Επιτροπή, Διεύθυνση. Ο Διαχειριστής του
- * WordPress έχει τεχνικές αρμοδιότητες και, για διευκόλυνση, και της Διεύθυνσης,
- * ΕΚΤΟΣ από τις αποφάσεις ελέγχου (CAP_DECIDE): αυτές μόνο ο ρόλος Διεύθυνσης,
- * γιατί ο Διαχειριστής μπορεί να είναι άλλο πρόσωπο από τον/τη Διευθυντή/ντρια.
+ * WordPress είναι ΜΟΝΟ τεχνικός λογαριασμός (CAP_SETUP: τεχνικές ρυθμίσεις και
+ * λογαριασμοί χρηστών): δεν βλέπει έντυπα και δεν αποφασίζει, γιατί μπορεί να
+ * είναι άλλο πρόσωπο από τον/τη Διευθυντή/ντρια. Όλα τα σχολικά τα κάνει ο ρόλος Διεύθυνσης.
  * Ο ρόλος «Συντονιστής ΣΔ» δεν είναι ρόλος WordPress: ορίζεται ανά Σχέδιο Δράσης.
  */
 
@@ -25,6 +25,8 @@ class SD_Roles {
 	const CAP_MANAGE = 'sd_manage';
 	/** Απόφαση ελέγχου (ελέγχθηκε / επιστροφή / έγκριση με πράξη): μόνο ο ρόλος Διεύθυνσης. */
 	const CAP_DECIDE = 'sd_decide';
+	/** Τεχνικές ρυθμίσεις και λογαριασμοί χρηστών: ο Διαχειριστής και η Διεύθυνση. */
+	const CAP_SETUP = 'sd_setup';
 
 	public static function definitions() {
 		return array(
@@ -39,7 +41,7 @@ class SD_Roles {
 			),
 			'sd_diefthynsi'    => array(
 				'label' => 'Διεύθυνση',
-				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE, self::CAP_DECIDE ),
+				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE, self::CAP_DECIDE, self::CAP_SETUP ),
 			),
 		);
 	}
@@ -55,11 +57,18 @@ class SD_Roles {
 		}
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
-			foreach ( array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE ) as $cap ) {
+			foreach ( array( self::CAP_ACCESS, self::CAP_SETUP ) as $cap ) {
 				$admin->add_cap( $cap );
 			}
-			$admin->remove_cap( self::CAP_DECIDE );
+			foreach ( array( self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE, self::CAP_DECIDE ) as $cap ) {
+				$admin->remove_cap( $cap );
+			}
 		}
+	}
+
+	/** Τεχνικός λογαριασμός: Διαχειριστής χωρίς ρόλο Διεύθυνσης. Βλέπει μόνο Ρυθμίσεις και Χρήστες. */
+	public static function is_tech_only() {
+		return current_user_can( self::CAP_SETUP ) && ! current_user_can( self::CAP_MANAGE );
 	}
 
 	public static function role_label( $user ) {

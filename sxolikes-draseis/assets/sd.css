@@ -51,6 +51,7 @@ fieldset.sd-card legend { font-weight: 600; padding: 0 .3rem; }
 .sd-notice { padding: .6rem .8rem; border-radius: 6px; border-left: 4px solid; }
 .sd-ok { border-color: var(--sd-ok); background: #e9f6ee; }
 .sd-error { border-color: var(--sd-err); background: #fdecea; }
+.sd-tech-only { border-color: #c9922a; background: #fdf5e4; margin: 0 0 1rem; }
 
 .sd-table { width: 100%; border-collapse: collapse; margin: 0 0 1rem; font-size: .95rem; }
 .sd-table th, .sd-table td { border-bottom: 1px solid var(--sd-line); padding: .45rem .5rem; text-align: left; vertical-align: top; }

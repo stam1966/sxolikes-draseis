@@ -62,8 +62,8 @@ class SD_Users {
 			return null;
 		}
 		$back = SD_Frontend::url( 'xristes' );
-		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
-			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση διαχειρίζεται λογαριασμούς.' ), $back );
+		if ( ! current_user_can( SD_Roles::CAP_SETUP ) ) {
+			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση και ο Διαχειριστής διαχειρίζονται λογαριασμούς.' ), $back );
 		}
 
 		if ( 'user_create' === $do ) {

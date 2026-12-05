@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class SD_Frontend {
 
+	/** Οθόνες του τεχνικού λογαριασμού (Διαχειριστής χωρίς ρόλο Διεύθυνσης). */
+	const TECH_SCREENS = array( 'rythmiseis', 'xristes', 'voitheia' );
+
 	const NONCE = 'sd_action';
 
 	/** Οθόνες: κλειδί => [τίτλος, δικαίωμα]. */
@@ -27,10 +30,10 @@ class SD_Frontend {
 			'praxeis'    => array( 'Πράξεις', SD_Roles::CAP_MANAGE, '' ),
 			'exagoges'   => array( 'Εξαγωγές', SD_Roles::CAP_REVIEW, '' ),
 			'taxeis'     => array( 'Τμήματα', SD_Roles::CAP_MANAGE, 'admin' ),
-			'xristes'    => array( 'Χρήστες', SD_Roles::CAP_MANAGE, 'admin' ),
+			'xristes'    => array( 'Χρήστες', SD_Roles::CAP_SETUP, 'admin' ),
 			'ekpaideftikoi' => array( 'Εκπαιδευτικοί', SD_Roles::CAP_MANAGE, 'admin' ),
 			'etos'       => array( 'Σχολικό έτος', SD_Roles::CAP_MANAGE, 'admin' ),
-			'rythmiseis' => array( 'Ρυθμίσεις', SD_Roles::CAP_MANAGE, 'admin' ),
+			'rythmiseis' => array( 'Ρυθμίσεις', SD_Roles::CAP_SETUP, 'admin' ),
 			'voitheia'   => array( 'Βοήθεια', SD_Roles::CAP_ACCESS, 'hidden' ),
 		);
 	}
@@ -238,13 +241,20 @@ class SD_Frontend {
 
 		$screens = self::screens();
 		$screen  = isset( $_GET['sd'] ) ? sanitize_key( wp_unslash( $_GET['sd'] ) ) : 'arxiki';
+		$tech_only = SD_Roles::is_tech_only();
 		if ( ! isset( $screens[ $screen ] ) || ! current_user_can( $screens[ $screen ][1] ) ) {
 			$screen = 'arxiki';
+		}
+		if ( $tech_only && ! in_array( $screen, self::TECH_SCREENS, true ) ) {
+			$screen = 'rythmiseis';
 		}
 
 		ob_start();
 		echo '<div class="sd-app">';
 		self::nav( $screen );
+		if ( $tech_only ) {
+			echo '<p class="sd-notice sd-tech-only" role="note"><strong>Τεχνικός λογαριασμός</strong> · για έντυπα και αποφάσεις συνδεθείτε με λογαριασμό Διεύθυνσης.</p>';
+		}
 		self::flash();
 		switch ( $screen ) {
 			case 'taxeis':
@@ -358,9 +368,17 @@ class SD_Frontend {
 		$main  = '';
 		$admin = '';
 		$in_admin = false;
+		$tech_only = SD_Roles::is_tech_only();
 		foreach ( self::screens() as $key => $def ) {
 			if ( ! current_user_can( $def[1] ) || 'hidden' === $def[2] ) {
 				continue;
+			}
+			if ( $tech_only ) {
+				// Τεχνικός λογαριασμός: σύντομο μενού, μόνο Ρυθμίσεις και Χρήστες.
+				if ( ! in_array( $key, self::TECH_SCREENS, true ) ) {
+					continue;
+				}
+				$def[2] = '';
 			}
 			$tag  = ( '' !== $def[2] && 'admin' !== $def[2] ) ? ' <span class="sd-nav-no">' . esc_html( $def[2] ) . '</span>' : '';
 			if ( 'arxiki' === $key && current_user_can( SD_Roles::CAP_REVIEW ) ) {

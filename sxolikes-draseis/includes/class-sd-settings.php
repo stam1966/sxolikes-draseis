@@ -15,9 +15,10 @@ class SD_Settings {
 			return null;
 		}
 		$back = SD_Frontend::url( 'rythmiseis' );
-		if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
+		if ( ! current_user_can( SD_Roles::CAP_SETUP ) ) {
 			return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση αλλάζει τις ρυθμίσεις.' ), $back );
 		}
+		$school = current_user_can( SD_Roles::CAP_MANAGE );
 		$tech = current_user_can( 'manage_options' );
 		if ( in_array( $do, array( 'load_place_card', 'update_check' ), true ) && ! $tech ) {
 			return array( new WP_Error( 'sd', 'Αυτή η ρύθμιση είναι μόνο για τον Διαχειριστή.' ), $back );
@@ -37,7 +38,7 @@ class SD_Settings {
 		$name = isset( $_POST['school_name'] ) ? sanitize_text_field( wp_unslash( $_POST['school_name'] ) ) : '';
 		$card = isset( $_POST['place_card'] ) ? sanitize_textarea_field( wp_unslash( $_POST['place_card'] ) ) : '';
 		$dl   = isset( $_POST['deadline_f1a'] ) ? sanitize_text_field( wp_unslash( $_POST['deadline_f1a'] ) ) : '';
-		if ( '' !== $name ) {
+		if ( '' !== $name && $school ) {
 			update_option( 'sd_school_name', $name );
 		}
 		// Κάθε ενότητα των ρυθμίσεων έχει δική της φόρμα: αλλάζουν μόνο όσα πεδία στάλθηκαν.
@@ -47,7 +48,7 @@ class SD_Settings {
 		if ( isset( $_POST['place_card'] ) && $tech ) {
 			update_option( SD_Ai::OPT_PLACE, $card );
 		}
-		if ( ! isset( $_POST['deadline_f1a'] ) ) {
+		if ( ! isset( $_POST['deadline_f1a'] ) || ! $school ) {
 			return array( true, $back . '#topos' );
 		}
 		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $dl ) ) {
@@ -95,8 +96,17 @@ class SD_Settings {
 				$dl[] = '<span>' . esc_html( $k ) . ': ' . esc_html( mysql2date( 'd/m/Y', $d ) ) . '</span>';
 			}
 		}
-		$card = trim( SD_Ai::place_card() );
+		$card   = trim( SD_Ai::place_card() );
+		$school = current_user_can( SD_Roles::CAP_MANAGE );
 		echo '<div class="sd-fold-group" data-fold-group>';
+		if ( ! $school ) {
+			// Τεχνικός λογαριασμός: μόνο το λογότυπο από τα βασικά· όνομα και προθεσμίες είναι της Διεύθυνσης.
+			echo SD_Docs::fold_open( 'Λογότυπο', '' !== (string) get_option( 'sd_logo_url', '' ) ? '<span>ορισμένο</span>' : '<span>προεπιλογή</span>', true, 'id="vasika"' ); // phpcs:ignore WordPress.Security.EscapeOutput
+			SD_Frontend::form_open( 'save_settings' );
+			echo '<label class="sd-block">Λογότυπο σχολείου (διεύθυνση εικόνας, π.χ. το εικονίδιο της ιστοσελίδας του σχολείου· κενό = το εικονίδιο του ιστότοπου ή «ΣΔ») <input type="url" name="logo_url" value="' . esc_attr( (string) get_option( 'sd_logo_url', '' ) ) . '" placeholder="https://…/favicon-150x150.png"></label>';
+			echo '<p class="sd-help">Το όνομα του σχολείου και οι προθεσμίες ορίζονται από λογαριασμό Διεύθυνσης.</p>';
+			echo '<p><button class="sd-button" type="submit">Αποθήκευση</button></p></form>' . SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
+		} else {
 		echo SD_Docs::fold_open( 'Σχολείο και προθεσμίες', '<span>' . esc_html( SD_Frontend::school_name() ) . '</span>' . implode( '', $dl ), true, 'id="vasika"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		SD_Frontend::form_open( 'save_settings' );
 		echo '<label class="sd-block">Όνομα σχολείου (κεφαλίδα και εκτυπώσεις) <input name="school_name" value="' . esc_attr( SD_Frontend::school_name() ) . '"></label>';
@@ -110,6 +120,7 @@ class SD_Settings {
 		echo '<label class="sd-block">Προθεσμία υποβολής Εντύπου 4 (αποτίμηση, προαιρετικό) <input type="date" name="deadline_f4" value="' . esc_attr( SD_F4::deadline() ) . '"></label>';
 		echo '<p class="sd-help">Οι προθεσμίες εμφανίζονται στην αρχική οθόνη κάθε εκπαιδευτικού. Όσα βήματα τις ξεπεράσουν σημειώνονται «Εκπρόθεσμο».</p>';
 		echo '<p><button class="sd-button" type="submit">Αποθήκευση</button></p></form>' . SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
+		}
 		if ( ! $tech ) {
 			SD_Notify::render_settings();
 			echo '</div><p class="sd-help">Οι τεχνικές ρυθμίσεις (βοηθός AI, κάρτα τόπου, ενημερώσεις, είσοδος από την ιστοσελίδα) φαίνονται μόνο στον Διαχειριστή.</p>';
@@ -126,7 +137,9 @@ class SD_Settings {
 		echo SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
 
 		self::site_entry();
-		SD_Notify::render_settings();
+		if ( $school ) {
+			SD_Notify::render_settings();
+		}
 		SD_AiField::render_settings();
 
 		echo SD_Docs::fold_open( 'Ενημερώσεις της εφαρμογής', '<span>Έκδοση ' . esc_html( SD_VERSION ) . '</span>', false, 'id="enimeroseis"' ) . '<p>' . SD_Updater::status_html() . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput

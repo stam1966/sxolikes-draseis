@@ -15,8 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SD_VERSION', '0.39.0' );
-define( 'SD_DB_VERSION', '13' );
+define( 'SD_VERSION', '0.40.0' );
+define( 'SD_DB_VERSION', '14' );
 define( 'SD_FILE', __FILE__ );
 define( 'SD_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SD_URL', plugin_dir_url( __FILE__ ) );
