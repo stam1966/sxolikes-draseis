@@ -412,8 +412,9 @@ class SD_Frontend {
 		if ( ! $final ) {
 			return false;
 		}
-		$u = ! empty( $obj->reviewed_by ) ? get_userdata( (int) $obj->reviewed_by ) : null;
-		echo '<details class="sd-card sd-decided"><summary><span class="sd-badge sd-badge-ok">✓ ' . esc_html( $what ) . '</span> ' . esc_html( trim( ( $u ? 'από ' . $u->display_name : '' ) . ( ! empty( $obj->reviewed_at ) ? ' · ' . mysql2date( 'd/m/Y', $obj->reviewed_at ) : '' ) ) ) . ' <span class="sd-decided-change">Αλλαγή απόφασης</span></summary>';
+		// Ο έλεγχος είναι πράξη της Διεύθυνσης του σχολείου, όποιος λογαριασμός κι αν πάτησε το κουμπί
+		// (π.χ. ο ίδιος ο Διευθυντής ως Διαχειριστής του WordPress).
+		echo '<details class="sd-card sd-decided"><summary><span class="sd-badge sd-badge-ok">✓ ' . esc_html( $what ) . '</span> ' . esc_html( 'από τη Διεύθυνση του σχολείου' . ( ! empty( $obj->reviewed_at ) ? ' · ' . mysql2date( 'd/m/Y', $obj->reviewed_at ) : '' ) ) . ' <span class="sd-decided-change">Αλλαγή απόφασης</span></summary>';
 		return true;
 	}
 

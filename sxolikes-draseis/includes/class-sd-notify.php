@@ -224,6 +224,7 @@ class SD_Notify {
 		unset( $to[ get_current_user_id() ] );
 		$lines = array(
 			( $returned ? 'Επιστράφηκε για διόρθωση: ' : 'Ελέγχθηκε: ' ) . $what . '.',
+			'Ο έλεγχος έγινε από τη Διεύθυνση του σχολείου.',
 		);
 		if ( '' !== trim( (string) $note ) ) {
 			$lines[] = '';
