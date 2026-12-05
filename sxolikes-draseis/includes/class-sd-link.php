@@ -24,7 +24,7 @@ class SD_Link {
 	/* =================== Κείμενα και λέξεις =================== */
 
 	/** Πεζά, χωρίς τόνους, μόνο γράμματα/αριθμοί. */
-	private static function norm( $t ) {
+	public static function norm( $t ) {
 		$t = mb_strtolower( (string) $t, 'UTF-8' );
 		if ( class_exists( 'Normalizer' ) ) {
 			$t = Normalizer::normalize( $t, Normalizer::FORM_D );

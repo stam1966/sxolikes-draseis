@@ -197,6 +197,37 @@ class SD_Citizen {
 		return $dep && '' !== (string) ( $dep->extra_classes ?? '' ) ? array_values( array_filter( array_map( 'intval', explode( ',', $dep->extra_classes ) ) ) ) : array();
 	}
 
+	/**
+	 * Υπάρχει ήδη κοινή δράση με τον ίδιο τίτλο ανάμεσα στο τμήμα $class_id και
+	 * σε κάποιο από τα $others (το ένα έχει δηλώσει το άλλο); Επιστρέφει τη δράση ή null.
+	 * Έτσι δεν φτιάχνει κάθε τμήμα το δικό του αντίγραφο της ίδιας κοινής δράσης.
+	 */
+	public static function shared_duplicate( $class_id, $title, $others = array(), $skip_id = 0 ) {
+		$key = trim( SD_Link::norm( $title ) );
+		if ( '' === $key ) {
+			return null;
+		}
+		$pool = self::of_class( $class_id );
+		foreach ( $others as $cid ) {
+			$pool = array_merge( $pool, self::of_class( $cid, false ) );
+		}
+		foreach ( $pool as $d ) {
+			if ( (int) $d->id === (int) $skip_id || trim( SD_Link::norm( $d->title ) ) !== $key ) {
+				continue;
+			}
+			$ids = array_merge( array( (int) $d->class_id ), self::extra_ids( $d ) );
+			$mine = in_array( (int) $class_id, $ids, true );
+			if ( ! $mine ) {
+				continue;
+			}
+			// Άλλο τμήμα τη συντάσσει (και μας έχει δηλώσει), ή τη συντάσσουμε εμείς και τη δηλώνει κάποιο από τα $others.
+			if ( (int) $d->class_id !== (int) $class_id || array_intersect( $ids, array_map( 'intval', $others ) ) ) {
+				return $d;
+			}
+		}
+		return null;
+	}
+
 	/** «Από κοινού με …» για τη δράση, όπως φαίνεται στο τμήμα $class. Κενό αν δεν είναι κοινή. */
 	public static function shared_note( $dep, $class ) {
 		$ids = array_merge( array( (int) $dep->class_id ), self::extra_ids( $dep ) );
@@ -395,6 +426,10 @@ class SD_Citizen {
 			if ( '' === $title ) {
 				return array( new WP_Error( 'sd', 'Γράψτε έναν (προσωρινό) τίτλο.' ), $list );
 			}
+			$dup = self::shared_duplicate( $class->id, $title );
+			if ( $dup && (int) $dup->class_id !== (int) $class->id ) {
+				return array( new WP_Error( 'sd', 'Η δράση «' . $dup->title . '» υπάρχει ήδη ως κοινή δράση με το τμήμα σας· τη συντάσσει το ' . SD_Data::class_label( SD_Data::get_class( $dup->class_id ) ) . '. Ανοίξτε εκείνη από τη λίστα· δεν χρειάζεται δεύτερο έντυπο.' ), $list );
+			}
 			$now = current_time( 'mysql' );
 			$wpdb->insert(
 				self::t(),
@@ -528,6 +563,13 @@ class SD_Citizen {
 			$c = SD_Data::get_class( $cid );
 			if ( $c && (int) $c->year_id === (int) $class->year_id && (int) $c->id !== (int) $class->id ) {
 				$extra[] = (int) $c->id;
+			}
+		}
+		$new_title = self::text( 'title', false );
+		foreach ( $extra as $cid ) {
+			$dup = self::shared_duplicate( $cid, $new_title, array( $class->id ), $dep->id );
+			if ( $dup ) {
+				return array( new WP_Error( 'sd', 'Το ' . SD_Data::class_label( SD_Data::get_class( $cid ) ) . ' έχει ήδη τη δράση «' . $dup->title . '» κοινή με το τμήμα σας. Κρατήστε ένα έντυπο: αφαιρέστε το τμήμα από εδώ ή ζητήστε από τη Διεύθυνση να διαγράψει το ένα από τα δύο.' ), $back );
 			}
 		}
 		$wpdb->update(
@@ -867,6 +909,10 @@ class SD_Citizen {
 				echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><p><button class="sd-button sd-danger sd-small" type="submit" onclick="return confirm(\'Διαγραφή της δράσης;\');">Διαγραφή δράσης</button></p></form>';
 			}
 			echo '</section>';
+		} elseif ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			echo '<details class="sd-card sd-field"><summary>Διαγραφή δράσης (Διεύθυνση)</summary><p class="sd-help">Για διπλότυπα ή λάθη. Η διαγραφή είναι οριστική και χάνονται όλα τα στοιχεία του εντύπου' . ( self::extra_ids( $dep ) ? ', και για τα τμήματα που συμμετέχουν' : '' ) . '.</p>';
+			SD_Frontend::form_open( 'dep_delete' );
+			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><button class="sd-button sd-danger sd-small" type="submit" onclick="return confirm(\'Οριστική διαγραφή της δράσης; Δεν αναιρείται.\');">Διαγραφή δράσης</button></form></details>';
 		}
 
 		if ( current_user_can( SD_Roles::CAP_REVIEW ) && in_array( $dep->status, array( 'ypovlithike', 'elegxthike' ), true ) && SD_Notify::review_gate( $dep->submitted_by, $dep->class_id, $dep->status ) ) {
