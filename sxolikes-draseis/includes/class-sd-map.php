@@ -161,11 +161,20 @@ class SD_Map {
 		return array_slice( $out, 0, 8 );
 	}
 
+	/** Η θέση του σχολείου: από τις Ρυθμίσεις, αλλιώς (μόνο στο αρχικό σχολείο) από τα δελτία τόπων. */
+	private static function school_point( $o ) {
+		$ll = trim( (string) get_option( 'sd_school_latlng', '' ) );
+		if ( preg_match( '/^(-?\d{1,2}(?:\.\d+)?)\s*[,;]\s*(-?\d{1,3}(?:\.\d+)?)$/', $ll, $m ) ) {
+			return array( 'name' => SD_Frontend::school_name(), 'lat' => (float) $m[1], 'lng' => (float) $m[2], 'approx' => false );
+		}
+		return ( SD_Install::is_origin() && isset( $o['school'] ) ) ? $o['school'] : null;
+	}
+
 	/** Τα δεδομένα που παίρνει το sd-map.js. */
 	public static function payload( $public ) {
 		$o = self::official();
 		return array(
-			'school'  => isset( $o['school'] ) ? $o['school'] : null,
+			'school'  => self::school_point( $o ),
 			'cats'    => self::cats(),
 			'routes'  => isset( $o['routes'] ) ? $o['routes'] : array(),
 			'borders' => isset( $o['borders'] ) ? $o['borders'] : array(),

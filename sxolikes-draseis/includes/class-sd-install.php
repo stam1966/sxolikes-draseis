@@ -27,11 +27,30 @@ class SD_Install {
 		wp_clear_scheduled_hook( 'sd_daily_notify' ); // σταματούν οι καθημερινές υπενθυμίσεις
 	}
 
+	/** Το πρώτο σχολείο της εφαρμογής: κρατά τα δικά του έτοιμα (ΣΔ1–ΣΔ3, κάρτα τόπου, θέση στον χάρτη). */
+	const OPT_ORIGIN = 'sd_origin';
+
 	public static function maybe_upgrade() {
-		if ( get_option( self::OPT_DB ) !== SD_DB_VERSION ) {
+		$old = get_option( self::OPT_DB );
+		if ( $old !== SD_DB_VERSION ) {
+			if ( $old && version_compare( (string) $old, '15', '<' ) ) {
+				// Εγκατάσταση πριν από τη 0.41: είναι το αρχικό σχολείο. Τα στοιχεία του γράφονται ρητά,
+				// ώστε οι νέες, ουδέτερες προεπιλογές να μην αλλάξουν τίποτα σε αυτό.
+				update_option( self::OPT_ORIGIN, '1' );
+				if ( false === get_option( 'sd_school_name' ) ) {
+					update_option( 'sd_school_name', '22ο Δημοτικό Σχολείο Λαμίας – Ροδίτσας' );
+				}
+				if ( false === get_option( 'sd_school_area' ) ) {
+					update_option( 'sd_school_area', 'Λαμία, συνοικία Ροδίτσα' );
+				}
+			}
 			self::create_tables();
 			SD_Roles::install();
 		}
+	}
+
+	public static function is_origin() {
+		return '1' === (string) get_option( self::OPT_ORIGIN, '' );
 	}
 
 	private static function create_tables() {

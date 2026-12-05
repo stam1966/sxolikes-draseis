@@ -18,7 +18,8 @@ class SD_Seed {
 	const YEAR = '2026-2027';
 
 	public static function available_for( $year ) {
-		return $year && self::YEAR === $year->label;
+		// Τα ΣΔ1–ΣΔ3 είναι του αρχικού σχολείου: δεν προτείνονται σε άλλο σχολείο.
+		return $year && self::YEAR === $year->label && SD_Install::is_origin();
 	}
 
 	private static function plans() {

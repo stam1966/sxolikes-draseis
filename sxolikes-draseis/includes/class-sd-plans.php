@@ -335,6 +335,9 @@ class SD_Plans {
 		}
 
 		if ( 'import_plans' === $do ) {
+			if ( ! SD_Seed::available_for( SD_Data::active_year() ) ) {
+				return array( new WP_Error( 'sd', 'Δεν υπάρχουν έτοιμα Σχέδια Δράσης για αυτό το σχολείο.' ), $list );
+			}
 			return array( SD_Seed::import_plans(), $list );
 		}
 

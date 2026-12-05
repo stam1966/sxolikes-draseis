@@ -73,9 +73,10 @@ class SD_Frontend {
 		return self::is_app_page() ? SD_DIR . 'templates/app.php' : $template;
 	}
 
-	/** Όνομα σχολείου για την κεφαλίδα (ρύθμιση· προεπιλογή το σχολείο μας). */
+	/** Όνομα σχολείου για την κεφαλίδα (ρύθμιση της Διεύθυνσης). */
 	public static function school_name() {
-		return (string) get_option( 'sd_school_name', '22ο Δημοτικό Σχολείο Λαμίας – Ροδίτσας' );
+		$name = trim( (string) get_option( 'sd_school_name', '' ) );
+		return '' !== $name ? $name : 'Δημοτικό Σχολείο';
 	}
 
 	/** Λογότυπο: ρύθμιση της Διεύθυνσης ή το εικονίδιο του ιστότοπου. */

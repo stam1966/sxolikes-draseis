@@ -20,6 +20,9 @@ class SD_Settings {
 		}
 		$school = current_user_can( SD_Roles::CAP_MANAGE );
 		$tech = current_user_can( 'manage_options' );
+		if ( 'load_place_card' === $do && ! SD_Install::is_origin() ) {
+			return array( new WP_Error( 'sd', 'Η έτοιμη κάρτα τόπου υπάρχει μόνο για το αρχικό σχολείο.' ), $back );
+		}
 		if ( in_array( $do, array( 'load_place_card', 'update_check' ), true ) && ! $tech ) {
 			return array( new WP_Error( 'sd', 'Αυτή η ρύθμιση είναι μόνο για τον Διαχειριστή.' ), $back );
 		}
@@ -40,6 +43,16 @@ class SD_Settings {
 		$dl   = isset( $_POST['deadline_f1a'] ) ? sanitize_text_field( wp_unslash( $_POST['deadline_f1a'] ) ) : '';
 		if ( '' !== $name && $school ) {
 			update_option( 'sd_school_name', $name );
+		}
+		if ( isset( $_POST['school_area'] ) && $school ) {
+			update_option( 'sd_school_area', sanitize_text_field( wp_unslash( $_POST['school_area'] ) ) );
+		}
+		if ( isset( $_POST['school_latlng'] ) && $school ) {
+			$ll = trim( sanitize_text_field( wp_unslash( $_POST['school_latlng'] ) ) );
+			if ( '' !== $ll && ! preg_match( '/^-?\d{1,2}(?:\.\d+)?\s*[,;]\s*-?\d{1,3}(?:\.\d+)?$/', $ll ) ) {
+				return array( new WP_Error( 'sd', 'Η θέση του σχολείου γράφεται ως «πλάτος, μήκος», π.χ. 38.8990, 22.4340.' ), $back );
+			}
+			update_option( 'sd_school_latlng', $ll );
 		}
 		// Κάθε ενότητα των ρυθμίσεων έχει δική της φόρμα: αλλάζουν μόνο όσα πεδία στάλθηκαν.
 		if ( isset( $_POST['logo_url'] ) && $tech ) {
@@ -109,7 +122,9 @@ class SD_Settings {
 		} else {
 		echo SD_Docs::fold_open( 'Σχολείο και προθεσμίες', '<span>' . esc_html( SD_Frontend::school_name() ) . '</span>' . implode( '', $dl ), true, 'id="vasika"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 		SD_Frontend::form_open( 'save_settings' );
-		echo '<label class="sd-block">Όνομα σχολείου (κεφαλίδα και εκτυπώσεις) <input name="school_name" value="' . esc_attr( SD_Frontend::school_name() ) . '"></label>';
+		echo '<label class="sd-block">Όνομα σχολείου (κεφαλίδα και εκτυπώσεις) <input name="school_name" value="' . esc_attr( (string) get_option( 'sd_school_name', '' ) ) . '" placeholder="π.χ. 5ο Δημοτικό Σχολείο Λαμίας"></label>';
+		echo '<label class="sd-block">Περιοχή του σχολείου (μπαίνει στις οδηγίες του βοηθού AI, χωρίς διεύθυνση) <input name="school_area" value="' . esc_attr( (string) get_option( 'sd_school_area', '' ) ) . '" placeholder="π.χ. Λαμία, κέντρο"></label>';
+		echo '<label class="sd-block">Θέση του σχολείου στον Χάρτη τόπου (πλάτος, μήκος· προαιρετικό) <input name="school_latlng" value="' . esc_attr( (string) get_option( 'sd_school_latlng', '' ) ) . '" placeholder="38.8990, 22.4340"></label>';
 		if ( $tech ) {
 			echo '<label class="sd-block">Λογότυπο σχολείου (διεύθυνση εικόνας, π.χ. το εικονίδιο της ιστοσελίδας του σχολείου· κενό = το εικονίδιο του ιστότοπου ή «ΣΔ») <input type="url" name="logo_url" value="' . esc_attr( (string) get_option( 'sd_logo_url', '' ) ) . '" placeholder="https://…/favicon-150x150.png"></label>';
 		}
@@ -131,9 +146,11 @@ class SD_Settings {
 		echo '<p class="sd-help">Μνημεία, φυσικοί χώροι, φορείς, ΚΕΠΕΑ και προγράμματα της περιοχής. Μπαίνει σε κάθε prompt του βοηθού AI, ώστε οι προτάσεις να είναι ρεαλιστικές για τον τόπο μας. Χωρίς προσωπικά στοιχεία.</p>';
 		echo '<textarea name="place_card" rows="12" placeholder="π.χ.&#10;Μνημεία: Κάστρο Λαμίας, ...&#10;Φύση: Σπερχειός, Μαλιακός κόλπος, Οίτη, ...&#10;Φορείς: Δήμος Λαμιέων, ΚΕΠΕΑ ..., Αρχαιολογικό Μουσείο Λαμίας, ...">' . esc_textarea( SD_Ai::place_card() ) . '</textarea>';
 		echo '<p><button class="sd-button" type="submit">Αποθήκευση</button></p></form>';
+		if ( SD_Install::is_origin() ) {
 		SD_Frontend::form_open( 'load_place_card' );
 		echo '<p class="sd-help">Έτοιμη κάρτα τόπου για τη Ροδίτσα και τη Φθιώτιδα, ελεγμένη με επίσημες πηγές (ίδια βάση με τον Χάρτη τόπου). Αντικαθιστά ό,τι έχει γραφτεί παραπάνω.</p>';
 		echo '<p><button class="sd-button sd-small sd-quiet" type="submit" onclick="return confirm(\'Να αντικατασταθεί η κάρτα τόπου με την έτοιμη;\');">Φόρτωση έτοιμης κάρτας τόπου</button></p></form>';
+		}
 		echo SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
 
 		self::site_entry();
