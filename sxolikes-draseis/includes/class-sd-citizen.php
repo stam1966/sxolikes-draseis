@@ -275,12 +275,48 @@ class SD_Citizen {
 		return '' === (string) $csv ? array() : explode( ',', $csv );
 	}
 
-	public static function hours_total( $dep ) {
-		$sum = 0;
+	/** Τα τμήματα της δράσης, πρώτο αυτό που τη συντάσσει. */
+	public static function class_ids( $dep ) {
+		return array_values( array_unique( array_merge( array( (int) $dep->class_id ), self::extra_ids( $dep ) ) ) );
+	}
+
+	/**
+	 * Οι γραμμές ωρών ενός τμήματος. Σε κοινή δράση κάθε τμήμα συνδέει τη δράση
+	 * με τα δικά του μαθήματα. Γραμμές χωρίς τμήμα (παλιές) ανήκουν σε αυτό που συντάσσει.
+	 */
+	public static function rows_of( $dep, $class_id = 0 ) {
+		$own = (int) $class_id && in_array( (int) $class_id, self::class_ids( $dep ), true ) ? (int) $class_id : (int) $dep->class_id;
+		$out = array();
 		foreach ( $dep->hours_arr as $r ) {
+			$c = (int) ( $r['class'] ?? 0 );
+			if ( ( $c ? $c : (int) $dep->class_id ) === $own ) {
+				$out[] = $r;
+			}
+		}
+		return $out;
+	}
+
+	public static function hours_total( $dep, $class_id = 0 ) {
+		$sum = 0;
+		foreach ( self::rows_of( $dep, $class_id ) as $r ) {
 			$sum += (int) ( $r['hours'] ?? 0 );
 		}
 		return $sum;
+	}
+
+	/** Γραμμές του πίνακα ωρών για εκτύπωση/Word: σε κοινή δράση ανά τμήμα, με σύνολο το καθένα. */
+	public static function hours_print_rows( $dep ) {
+		$ids    = self::class_ids( $dep );
+		$shared = count( $ids ) > 1;
+		$out    = array();
+		foreach ( $ids as $cid ) {
+			$lab = $shared ? SD_Data::class_label( SD_Data::get_class( $cid ) ) . ': ' : '';
+			foreach ( self::rows_of( $dep, $cid ) as $r ) {
+				$out[] = array( $lab . ( self::SUBJECTS[ $r['subject'] ] ?? '' ), (string) ( $r['unit'] ?? '' ), (string) (int) ( $r['hours'] ?? 0 ), (string) ( $r['period'] ?? '' ) );
+			}
+			$out[] = array( 'ΣΥΝΟΛΟ' . ( $shared ? ' ' . rtrim( $lab, ': ' ) : '' ), '', (string) self::hours_total( $dep, $cid ), '' );
+		}
+		return $out;
 	}
 
 	public static function stages_total( $dep ) {
@@ -291,8 +327,8 @@ class SD_Citizen {
 		return $sum;
 	}
 
-	private static function has_subject( $dep, $subject ) {
-		foreach ( $dep->hours_arr as $r ) {
+	private static function has_subject( $dep, $subject, $class_id = 0 ) {
+		foreach ( self::rows_of( $dep, $class_id ) as $r ) {
 			if ( ( $r['subject'] ?? '' ) === $subject && (int) ( $r['hours'] ?? 0 ) > 0 ) {
 				return true;
 			}
@@ -301,13 +337,13 @@ class SD_Citizen {
 	}
 
 	/** Μετρά για την υποχρεωτική Τοπική Ιστορία / Γεωγραφία του σχολείου (παρ. 1.7); */
-	public static function counts_as_local( $dep, $grade ) {
+	public static function counts_as_local( $dep, $grade, $class_id = 0 ) {
 		if ( 'istoria' === $dep->kind ) {
-			return $grade >= 3 && self::has_subject( $dep, 'istoria' );
+			return $grade >= 3 && self::has_subject( $dep, 'istoria', $class_id );
 		}
 		if ( 'geografia' === $dep->kind ) {
-			return ( in_array( (int) $grade, array( 3, 4 ), true ) && self::has_subject( $dep, 'mep' ) )
-				|| ( (int) $grade >= 5 && self::has_subject( $dep, 'geografia' ) );
+			return ( in_array( (int) $grade, array( 3, 4 ), true ) && self::has_subject( $dep, 'mep', $class_id ) )
+				|| ( (int) $grade >= 5 && self::has_subject( $dep, 'geografia', $class_id ) );
 		}
 		return false;
 	}
@@ -323,9 +359,13 @@ class SD_Citizen {
 		if ( '' === trim( $dep->description ) ) {
 			$out[] = array( 'error', 'Λείπει η σύντομη περιγραφή.' );
 		}
-		$h = self::hours_total( $dep );
-		if ( self::HOURS !== $h ) {
-			$out[] = array( 'error', 'Κατανομή ωρών ανά μάθημα: σύνολο ' . $h . ' αντί για ' . self::HOURS . '.' );
+		$ids    = self::class_ids( $dep );
+		$shared = count( $ids ) > 1;
+		foreach ( $ids as $cid ) {
+			$h = self::hours_total( $dep, $cid );
+			if ( self::HOURS !== $h ) {
+				$out[] = array( 'error', 'Κατανομή ωρών ανά μάθημα' . ( $shared ? ' (' . SD_Data::class_label( SD_Data::get_class( $cid ) ) . ')' : '' ) . ': σύνολο ' . $h . ' αντί για ' . self::HOURS . '.' );
+			}
 		}
 		$s = self::stages_total( $dep );
 		if ( self::HOURS !== $s ) {
@@ -339,20 +379,27 @@ class SD_Citizen {
 		if ( '' === trim( $dep->outcomes ) ) {
 			$out[] = array( 'warning', 'Συμπληρώστε τα προσδοκώμενα μαθησιακά αποτελέσματα.' );
 		}
-		$allowed = self::GRADE_SUBJECTS[ (int) $class->grade ] ?? array();
-		foreach ( $dep->hours_arr as $r ) {
-			$sub = $r['subject'] ?? '';
-			if ( 'allo' === $sub && '' === trim( $r['unit'] ?? '' ) ) {
-				$out[] = array( 'warning', '«Άλλο μάθημα»: γράψτε στη στήλη «Ενότητα» ποιο μάθημα και γιατί.' );
-			} elseif ( $sub && 'allo' !== $sub && ! in_array( $sub, $allowed, true ) ) {
-				$out[] = array( 'warning', 'Το μάθημα «' . self::SUBJECTS[ $sub ] . '» δεν είναι στα μαθήματα της εγκυκλίου για αυτή την τάξη.' );
+		foreach ( $ids as $cid ) {
+			$cc  = SD_Data::get_class( $cid );
+			if ( ! $cc ) {
+				continue;
 			}
-		}
-		if ( 'istoria' === $dep->kind && ! self::counts_as_local( $dep, $class->grade ) ) {
-			$out[] = array( 'warning', 'Η Τοπική Ιστορία γίνεται στην Ιστορία (Γ΄–ΣΤ΄). Βάλτε ώρες Ιστορίας για να μετρήσει στην υποχρέωση του σχολείου.' );
-		}
-		if ( 'geografia' === $dep->kind && ! self::counts_as_local( $dep, $class->grade ) ) {
-			$out[] = array( 'warning', 'Η Τοπική Γεωγραφία γίνεται στη Μελέτη Περιβάλλοντος (Γ΄–Δ΄) ή στη Γεωγραφία (Ε΄–ΣΤ΄). Βάλτε ώρες του μαθήματος για να μετρήσει.' );
+			$pre     = $shared ? SD_Data::class_label( $cc ) . ': ' : '';
+			$allowed = self::GRADE_SUBJECTS[ (int) $cc->grade ] ?? array();
+			foreach ( self::rows_of( $dep, $cid ) as $r ) {
+				$sub = $r['subject'] ?? '';
+				if ( 'allo' === $sub && '' === trim( $r['unit'] ?? '' ) ) {
+					$out[] = array( 'warning', $pre . '«Άλλο μάθημα»: γράψτε στη στήλη «Ενότητα» ποιο μάθημα και γιατί.' );
+				} elseif ( $sub && 'allo' !== $sub && ! in_array( $sub, $allowed, true ) ) {
+					$out[] = array( 'warning', $pre . 'Το μάθημα «' . self::SUBJECTS[ $sub ] . '» δεν είναι στα μαθήματα της εγκυκλίου για αυτή την τάξη.' );
+				}
+			}
+			if ( 'istoria' === $dep->kind && ! self::counts_as_local( $dep, $cc->grade, $cid ) ) {
+				$out[] = array( 'warning', $pre . 'Η Τοπική Ιστορία γίνεται στην Ιστορία (Γ΄–ΣΤ΄). Βάλτε ώρες Ιστορίας για να μετρήσει στην υποχρέωση του σχολείου.' );
+			}
+			if ( 'geografia' === $dep->kind && ! self::counts_as_local( $dep, $cc->grade, $cid ) ) {
+				$out[] = array( 'warning', $pre . 'Η Τοπική Γεωγραφία γίνεται στη Μελέτη Περιβάλλοντος (Γ΄–Δ΄) ή στη Γεωγραφία (Ε΄–ΣΤ΄). Βάλτε ώρες του μαθήματος για να μετρήσει.' );
+			}
 		}
 		if ( '' !== trim( $dep->visit ) || '' !== trim( $dep->visitor ) ) {
 			$out[] = array( 'info', 'Για επίσκεψη ή φορέα στο σχολείο υποβάλλεται και Έντυπο 3, τουλάχιστον 10 εργάσιμες πριν.' );
@@ -378,7 +425,14 @@ class SD_Citizen {
 			return true;
 		}
 		$status = $dep ? $dep->status : 'proxeiro';
-		return SD_Workshops::is_class_teacher( $class->id ) && in_array( $status, array( 'proxeiro', 'epistrafike' ), true );
+		$mine = SD_Workshops::is_class_teacher( $class->id );
+		if ( ! $mine && $dep ) {
+			// Κοινή δράση: τη συμπληρώνουν και οι εκπαιδευτικοί των άλλων τμημάτων (π.χ. τα δικά τους μαθήματα).
+			foreach ( self::extra_ids( $dep ) as $cid ) {
+				$mine = $mine || SD_Workshops::is_class_teacher( $cid );
+			}
+		}
+		return $mine && in_array( $status, array( 'proxeiro', 'epistrafike' ), true );
 	}
 
 	/* =================== Ενέργειες (POST) =================== */
@@ -536,6 +590,7 @@ class SD_Citizen {
 				continue;
 			}
 			$rows[] = array(
+				'class'   => isset( $r['class'] ) ? absint( $r['class'] ) : 0,
 				'subject' => $sub,
 				'unit'    => $unit,
 				'hours'   => $hours,
@@ -593,7 +648,10 @@ class SD_Citizen {
 				'f1a_unit'          => isset( SD_Workshops::UNITS[ $unit ] ) ? $unit : 0,
 				'description'       => self::text( 'description' ),
 				'outcomes'          => self::text( 'outcomes' ),
-				'hours_rows'        => wp_json_encode( $rows ),
+				'hours_rows'        => wp_json_encode( array_values( array_filter( $rows, function ( $r ) use ( $class, $extra ) {
+					// Μένουν μόνο οι γραμμές των τμημάτων που συμμετέχουν.
+					return ! $r['class'] || in_array( (int) $r['class'], array_merge( array( (int) $class->id ), $extra ), true );
+				} ) ) ),
 				'places'            => self::keys( 'places', self::PLACES ),
 				'audience'          => self::keys( 'audience', self::AUDIENCE ),
 				'stages'            => wp_json_encode( $stages ),
@@ -676,9 +734,16 @@ class SD_Citizen {
 			$hist = array();
 			$geo  = array();
 			foreach ( self::of_year( $year->id ) as $d ) {
+				$labs = array();
+				foreach ( self::class_ids( $d ) as $cid ) {
+					$cc = SD_Data::get_class( $cid );
+					if ( $cc && self::counts_as_local( $d, $cc->grade, $cid ) ) {
+						$labs[] = SD_Data::class_label( $cc );
+					}
+				}
 				$c = SD_Data::get_class( $d->class_id );
-				if ( $c && self::counts_as_local( $d, $c->grade ) ) {
-					$item = SD_Data::class_label( $c ) . ': ' . $d->title . ' (' . SD_Workshops::STATUS[ $d->status ] . ')';
+				if ( $c && $labs ) {
+					$item = implode( ', ', $labs ) . ': ' . $d->title . ' (' . SD_Workshops::STATUS[ $d->status ] . ')';
 					if ( 'istoria' === $d->kind ) {
 						$hist[] = $item;
 					} else {
@@ -839,28 +904,48 @@ class SD_Citizen {
 		echo '<label class="sd-block">Προσδοκώμενα μαθησιακά αποτελέσματα<textarea name="outcomes" rows="4"' . $ro . '>' . esc_textarea( $dep->outcomes ) . '</textarea></label></section>'; // phpcs:ignore WordPress.Security.EscapeOutput
 
 		/* Δ. Κατανομή 10 ωρών */
-		$allowed = self::GRADE_SUBJECTS[ (int) $class->grade ] ?? array();
 		echo '<section class="sd-card" data-step="Οι 10 ώρες"><h3>Δ. Κατανομή των 10 διδακτικών ωρών</h3>';
-		echo '<p class="sd-help">Μαθήματα της εγκυκλίου για την τάξη: ' . esc_html( implode( ', ', array_map( function ( $k ) {
-			return SD_Citizen::SUBJECTS[ $k ];
-		}, $allowed ) ) ) . '. Αν χρησιμοποιούνται ώρες Εργαστηρίων, χρειάζεται συνεννόηση με τον/την υπεύθυνο/η τους.</p>';
-		echo '<table class="sd-table sd-hours" data-sum-target="sum-hours"><thead><tr><th>Μάθημα</th><th>Ενότητα / κεφάλαιο</th><th>Ώρες</th><th>Περίοδος</th></tr></thead><tbody>';
-		$rows = $dep->hours_arr;
-		$n    = max( 4, count( $rows ) + ( $edit ? 1 : 0 ) );
-		for ( $i = 0; $i < $n; $i++ ) {
-			$r = $rows[ $i ] ?? array( 'subject' => '', 'unit' => '', 'hours' => '', 'period' => '' );
-			echo '<tr><td><select name="rows[' . $i . '][subject]"' . $ro . '><option value="">—</option>'; // phpcs:ignore WordPress.Security.EscapeOutput
-			foreach ( self::SUBJECTS as $k => $l ) {
-				if ( in_array( $k, $allowed, true ) || 'allo' === $k || $r['subject'] === $k ) {
-					echo '<option value="' . esc_attr( $k ) . '"' . selected( $r['subject'], $k, false ) . '>' . esc_html( $l ) . '</option>';
-				}
-			}
-			echo '</select></td>';
-			echo '<td><input name="rows[' . $i . '][unit]" value="' . esc_attr( $r['unit'] ) . '"' . $ro . '></td>'; // phpcs:ignore WordPress.Security.EscapeOutput
-			echo '<td><input type="number" min="0" max="10" class="sd-num" data-sum="sum-hours" name="rows[' . $i . '][hours]" value="' . esc_attr( (string) $r['hours'] ) . '"' . $ro . '></td>'; // phpcs:ignore WordPress.Security.EscapeOutput
-			echo '<td><input name="rows[' . $i . '][period]" value="' . esc_attr( $r['period'] ) . '"' . $ro . '></td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+		$ids    = self::class_ids( $dep );
+		$shared = count( $ids ) > 1;
+		if ( $shared ) {
+			echo '<p class="sd-help">Κοινή δράση: κάθε τμήμα τη συνδέει με τα δικά του μαθήματα και κατανέμει τις δικές του 10 ώρες. Τους πίνακες μπορούν να τους συμπληρώσουν οι εκπαιδευτικοί όλων των τμημάτων.</p>';
 		}
-		echo '</tbody><tfoot><tr><th colspan="2">Σύνολο</th><th><span id="sum-hours">' . (int) self::hours_total( $dep ) . '</span> / 10</th><th></th></tr></tfoot></table></section>';
+		$i = 0;
+		foreach ( $ids as $cid ) {
+			$cc = SD_Data::get_class( $cid );
+			if ( ! $cc ) {
+				continue;
+			}
+			$allowed = self::GRADE_SUBJECTS[ (int) $cc->grade ] ?? array();
+			if ( $shared ) {
+				echo '<h4>' . esc_html( SD_Data::class_label( $cc ) ) . '</h4>';
+			}
+			echo '<p class="sd-help">Μαθήματα της εγκυκλίου για την τάξη: ' . esc_html( implode( ', ', array_map( function ( $k ) {
+				return SD_Citizen::SUBJECTS[ $k ];
+			}, $allowed ) ) ) . '. Αν χρησιμοποιούνται ώρες Εργαστηρίων, χρειάζεται συνεννόηση με τον/την υπεύθυνο/η τους.</p>';
+			$sum  = 'sum-hours-' . (int) $cid;
+			echo '<table class="sd-table sd-hours" data-sum-target="' . esc_attr( $sum ) . '"><thead><tr><th>Μάθημα</th><th>Ενότητα / κεφάλαιο</th><th>Ώρες</th><th>Περίοδος</th></tr></thead><tbody>';
+			$rows = self::rows_of( $dep, $cid );
+			$n    = max( $shared ? 3 : 4, count( $rows ) + ( $edit ? 1 : 0 ) );
+			for ( $j = 0; $j < $n; $j++, $i++ ) {
+				$r = $rows[ $j ] ?? array( 'subject' => '', 'unit' => '', 'hours' => '', 'period' => '' );
+				echo '<tr><td><input type="hidden" name="rows[' . $i . '][class]" value="' . (int) $cid . '"><select name="rows[' . $i . '][subject]"' . $ro . '><option value="">—</option>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				foreach ( self::SUBJECTS as $k => $l ) {
+					if ( in_array( $k, $allowed, true ) || 'allo' === $k || $r['subject'] === $k ) {
+						echo '<option value="' . esc_attr( $k ) . '"' . selected( $r['subject'], $k, false ) . '>' . esc_html( $l ) . '</option>';
+					}
+				}
+				echo '</select></td>';
+				echo '<td><input name="rows[' . $i . '][unit]" value="' . esc_attr( $r['unit'] ) . '"' . $ro . '></td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				echo '<td><input type="number" min="0" max="10" class="sd-num" data-sum="' . esc_attr( $sum ) . '" name="rows[' . $i . '][hours]" value="' . esc_attr( (string) $r['hours'] ) . '"' . $ro . '></td>'; // phpcs:ignore WordPress.Security.EscapeOutput
+				echo '<td><input name="rows[' . $i . '][period]" value="' . esc_attr( $r['period'] ) . '"' . $ro . '></td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			}
+			echo '</tbody><tfoot><tr><th colspan="2">Σύνολο</th><th><span id="' . esc_attr( $sum ) . '">' . (int) self::hours_total( $dep, $cid ) . '</span> / 10</th><th></th></tr></tfoot></table>';
+		}
+		if ( $shared && $edit ) {
+			echo '<p class="sd-help">Αν προσθέσετε τώρα νέο τμήμα στο «Συμμετέχουν και άλλα τμήματα», αποθηκεύστε για να εμφανιστεί ο πίνακάς του.</p>';
+		}
+		echo '</section>';
 
 		/* Ε. Πεδίο */
 		echo '<section class="sd-card" data-step="Πεδίο υλοποίησης"><h3>Ε. Πεδίο υλοποίησης</h3>' . ( $edit ? '' : '<fieldset disabled>' );
@@ -970,10 +1055,11 @@ class SD_Citizen {
 			echo '<tr><th>' . esc_html( $k ) . '</th><td>' . nl2br( esc_html( (string) $v ) ) . '</td></tr>';
 		}
 		echo '</tbody></table><h3>Κατανομή των 10 διδακτικών ωρών</h3><table class="sd-print-table"><thead><tr><th>Μάθημα</th><th>Ενότητα / κεφάλαιο</th><th>Ώρες</th><th>Περίοδος</th></tr></thead><tbody>';
-		foreach ( $dep->hours_arr as $r ) {
-			echo '<tr><td>' . esc_html( self::SUBJECTS[ $r['subject'] ] ?? '' ) . '</td><td>' . esc_html( $r['unit'] ) . '</td><td>' . (int) $r['hours'] . '</td><td>' . esc_html( $r['period'] ) . '</td></tr>';
+		foreach ( self::hours_print_rows( $dep ) as $r ) {
+			$tot = 0 === strpos( $r[0], 'ΣΥΝΟΛΟ' );
+			echo $tot ? '<tr><th colspan="2">' . esc_html( $r[0] ) . '</th><th>' . esc_html( $r[2] ) . '</th><td></td></tr>' : '<tr><td>' . esc_html( $r[0] ) . '</td><td>' . esc_html( $r[1] ) . '</td><td>' . esc_html( $r[2] ) . '</td><td>' . esc_html( $r[3] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput
 		}
-		echo '<tr><th colspan="2">ΣΥΝΟΛΟ</th><th>' . (int) self::hours_total( $dep ) . '</th><td></td></tr></tbody></table>';
+		echo '</tbody></table>';
 		echo '<h3>Φάσεις υλοποίησης</h3><table class="sd-print-table"><thead><tr><th>Φάση</th><th>Δραστηριότητες / εργαλεία</th><th>Ώρες</th><th>Πότε</th></tr></thead><tbody>';
 		foreach ( self::STAGES as $k => $l ) {
 			$s = $dep->stage_arr[ $k ] ?? array( 'activities' => '', 'hours' => 0, 'when' => '' );
@@ -1006,11 +1092,7 @@ class SD_Citizen {
 			array( 'Διάχυση', implode( ', ', array_filter( array_merge( self::labels( $dep->diffusion, self::DIFFUSION ), array( $dep->diffusion_other ) ) ) ) ),
 			array( 'Τεκμήρια', implode( ', ', self::labels( $dep->evidence, self::EVIDENCE ) ) ),
 		);
-		$hours = array();
-		foreach ( $dep->hours_arr as $r ) {
-			$hours[] = array( self::SUBJECTS[ $r['subject'] ] ?? '', (string) ( $r['unit'] ?? '' ), (string) (int) ( $r['hours'] ?? 0 ), (string) ( $r['period'] ?? '' ) );
-		}
-		$hours[] = array( 'ΣΥΝΟΛΟ', '', (string) self::hours_total( $dep ), '' );
+		$hours = self::hours_print_rows( $dep );
 		$stages  = array();
 		foreach ( self::STAGES as $k => $l ) {
 			$st       = $dep->stage_arr[ $k ] ?? array( 'activities' => '', 'hours' => 0, 'when' => '' );
@@ -1035,8 +1117,9 @@ class SD_Citizen {
 	public static function proto_blocks( $dep ) {
 		$class  = SD_Data::get_class( $dep->class_id );
 		$lessons = array();
+		$multi   = count( self::class_ids( $dep ) ) > 1;
 		foreach ( $dep->hours_arr as $r ) {
-			$lessons[] = ( self::SUBJECTS[ $r['subject'] ] ?? '' ) . ( '' !== (string) ( $r['unit'] ?? '' ) ? ' – ' . $r['unit'] : '' ) . ' (' . (int) ( $r['hours'] ?? 0 ) . ' ώρ.' . ( '' !== (string) ( $r['period'] ?? '' ) ? ', ' . $r['period'] : '' ) . ')';
+			$lessons[] = ( $multi ? SD_Data::class_label( SD_Data::get_class( (int) ( $r['class'] ?? 0 ) ? (int) $r['class'] : (int) $dep->class_id ) ) . ': ' : '' ) . ( self::SUBJECTS[ $r['subject'] ] ?? '' ) . ( '' !== (string) ( $r['unit'] ?? '' ) ? ' – ' . $r['unit'] : '' ) . ' (' . (int) ( $r['hours'] ?? 0 ) . ' ώρ.' . ( '' !== (string) ( $r['period'] ?? '' ) ? ', ' . $r['period'] : '' ) . ')';
 		}
 		if ( $dep->f1a_unit && $class ) {
 			$u = SD_Workshops::units( SD_Workshops::form_of_class( $class->id ) )[ (int) $dep->f1a_unit ] ?? null;

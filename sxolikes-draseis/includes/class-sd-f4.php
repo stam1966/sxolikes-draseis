@@ -103,7 +103,7 @@ class SD_F4 {
 			}
 			$deps[ $d->id ] = array(
 				'field'     => implode( ', ', self::csv_labels( $d->sdgs, SD_Citizen::SDGS ) ),
-				'hours'     => SD_Citizen::hours_total( $d ),
+				'hours'     => SD_Citizen::hours_total( $d, $class->id ),
 				'active'    => 0,
 				'total'     => 0,
 				'stages'    => $stages,
