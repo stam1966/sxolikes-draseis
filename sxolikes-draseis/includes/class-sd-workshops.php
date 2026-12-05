@@ -500,15 +500,31 @@ class SD_Workshops {
 		if ( $edit ) {
 			SD_Frontend::draft_bar( 'Το Έντυπο 1Α', $form ? $form->status : '' );
 		}
+		// Κάθε ενότητα σε πτυσσόμενο πλαίσιο: στον τίτλο φαίνονται θεματική, πρόγραμμα, εβδομάδες και σύνδεση με ΣΔ.
+		$none_started = true;
+		foreach ( $units as $u ) {
+			$none_started = $none_started && '' === trim( (string) $u->title ) && ! $u->cycle;
+		}
 		foreach ( $units as $n => $u ) {
-			echo '<section class="sd-card sd-unit" id="enotita-' . (int) $n . '"><h3>' . esc_html( self::UNITS[ $n ] ) . '</h3>';
+			$meta = array();
+			if ( $u->cycle ) {
+				$meta[] = '<i class="sd-k' . (int) $u->cycle . '"></i>' . esc_html( self::CYCLES[ (int) $u->cycle ] ?? '' );
+			}
+			$meta[] = '' !== trim( (string) $u->title ) ? '«' . esc_html( wp_html_excerpt( $u->title, 60, '…' ) ) . '»' : '<span class="sd-missing">χωρίς τίτλο</span>';
+			if ( $u->weeks ) {
+				$meta[] = (int) $u->weeks . ' εβδ.';
+			}
+			$meta[] = $u->action_id ? '<span class="sd-badge sd-badge-ok">με Σχέδιο Δράσης</span>' : '<span class="sd-badge">χωρίς Σχέδιο Δράσης</span>';
+			echo SD_Docs::fold_open( esc_html( self::UNITS[ $n ] ), implode( ' · ', $meta ), $none_started && 1 === (int) $n, 'id="enotita-' . (int) $n . '"' ); // phpcs:ignore WordPress.Security.EscapeOutput
+			echo '<div class="sd-unit">';
 			if ( $edit ) {
 				self::unit_form( $class, $u, $actions, $map );
 			} else {
 				self::unit_view( $class, $u );
 			}
-			echo '</section>';
+			echo '</div>' . SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
 		}
+		echo '<p class="sd-help sd-noprint">Πατήστε σε μια ενότητα για να την ανοίξετε. Κάθε ενότητα αποθηκεύεται χωριστά.</p>';
 
 		if ( $edit && ( ! $form || in_array( $form->status, array( 'proxeiro', 'epistrafike' ), true ) ) ) {
 			echo '<section class="sd-card sd-final" id="ypovoli"><h3>Οριστική υποβολή</h3>';

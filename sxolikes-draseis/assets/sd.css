@@ -1053,3 +1053,6 @@ details.sd-inline-edit > summary { font-size: .88rem; }
 .sd-decided-change { margin-left: auto; color: var(--sd-accent); text-decoration: underline; font-size: .9rem; }
 .sd-decided[open] .sd-decided-change { visibility: hidden; }
 .sd-decided > .sd-review { margin: .8rem 0 0; box-shadow: none; }
+/* Ενότητες 1Α σε πτυσσόμενα πλαίσια */
+.sd-fold-meta i[class^="sd-k"] { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: .3rem; vertical-align: middle; }
+.sd-fold-meta i.sd-k1 { background: var(--k1); } .sd-fold-meta i.sd-k2 { background: var(--k2); } .sd-fold-meta i.sd-k3 { background: var(--k3); } .sd-fold-meta i.sd-k4 { background: var(--k4); }
