@@ -304,6 +304,15 @@ class SD_Citizen {
 		return $sum;
 	}
 
+	/** Το τμήμα έχει ελλείψεις στο δικό του κομμάτι της δράσης (ώρες, Τοπική Ιστορία/Γεωγραφία); */
+	public static function class_has_gaps( $dep, $cid ) {
+		if ( self::HOURS !== self::hours_total( $dep, $cid ) ) {
+			return true;
+		}
+		$c = SD_Data::get_class( $cid );
+		return $c && in_array( $dep->kind, array( 'istoria', 'geografia' ), true ) && ! self::counts_as_local( $dep, $c->grade, $cid );
+	}
+
 	/** Γραμμές του πίνακα ωρών για εκτύπωση/Word: σε κοινή δράση ανά τμήμα, με σύνολο το καθένα. */
 	public static function hours_print_rows( $dep ) {
 		$ids    = self::class_ids( $dep );
@@ -539,7 +548,19 @@ class SD_Citizen {
 				),
 				array( 'id' => $dep->id )
 			);
-			SD_Notify::decided( 'Έντυπο 2 «' . $dep->title . '»', self::class_ids( $dep ), $dep->submitted_by, 'return' === $decision, $note, $back );
+			$to_classes = self::class_ids( $dep );
+			$submitter  = $dep->submitted_by;
+			if ( ! empty( $_POST['notify_set'] ) ) {
+				// Κοινή δράση: το email πηγαίνει μόνο στα τμήματα που διάλεξε η Διεύθυνση.
+				$picked     = isset( $_POST['notify_classes'] ) && is_array( $_POST['notify_classes'] ) ? array_map( 'absint', wp_unslash( $_POST['notify_classes'] ) ) : array(); // phpcs:ignore WordPress.Security
+				$to_classes = array_values( array_intersect( $to_classes, $picked ) );
+				if ( ! in_array( (int) $dep->class_id, $to_classes, true ) ) {
+					$submitter = 0;
+				}
+			}
+			if ( $to_classes ) {
+				SD_Notify::decided( 'Έντυπο 2 «' . $dep->title . '»', $to_classes, $submitter, 'return' === $decision, $note, $back );
+			}
 			return array( true, $back );
 		}
 
@@ -1017,6 +1038,18 @@ class SD_Citizen {
 			SD_Frontend::form_open( 'dep_review' );
 			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '">';
 			echo '<label class="sd-block">Σχόλια (υποχρεωτικά για επιστροφή)<textarea name="review_note" rows="3">' . esc_textarea( $dep->review_note ) . '</textarea></label>';
+			$ids = self::class_ids( $dep );
+			if ( count( $ids ) > 1 ) {
+				$gaps = array_values( array_filter( $ids, function ( $cid ) use ( $dep ) {
+					return SD_Citizen::class_has_gaps( $dep, $cid );
+				} ) );
+				$pre  = $gaps ? $gaps : $ids;
+				echo '<fieldset class="sd-field"><legend>Email σε (κοινή δράση)</legend><input type="hidden" name="notify_set" value="1"><div class="sd-chips sd-people">';
+				foreach ( $ids as $cid ) {
+					echo '<label class="sd-chip"><input type="checkbox" name="notify_classes[]" value="' . (int) $cid . '"' . checked( in_array( $cid, $pre, true ), true, false ) . '><span>' . esc_html( SD_Data::class_label( SD_Data::get_class( $cid ) ) ) . ( in_array( $cid, $gaps, true ) ? ' · έχει ελλείψεις' : '' ) . '</span></label>';
+				}
+				echo '</div><p class="sd-help">Προεπιλέγονται τα τμήματα με ελλείψεις. Το email το παίρνουν οι εκπαιδευτικοί των τμημάτων που είναι επιλεγμένα.</p></fieldset>';
+			}
 			echo '<p><button class="sd-button" type="submit" name="decision" value="ok">Σημείωση ως ελεγμένο</button> <button class="sd-button sd-danger" type="submit" name="decision" value="return">Επιστροφή για διόρθωση</button></p></form></section>';
 			SD_Frontend::decided_close( $sd_dec );
 		}
