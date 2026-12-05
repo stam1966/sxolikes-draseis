@@ -372,6 +372,9 @@ class SD_Praktika {
 		}
 
 		if ( 'prak_approve' === $do ) {
+			if ( ! current_user_can( SD_Roles::CAP_DECIDE ) ) {
+				return array( new WP_Error( 'sd', 'Την έγκριση με πράξη την καταχωρίζει λογαριασμός με ρόλο Διεύθυνσης.' ), $back );
+			}
 			$no   = self::field( 'no', 30 );
 			$date = self::field( 'date', 10 );
 			if ( '' === $no || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
@@ -554,7 +557,7 @@ class SD_Praktika {
 				echo '<a class="sd-button sd-small sd-quiet" href="' . esc_url( $s[1] ) . '" target="_blank" rel="noopener">' . esc_html( $s[0] ) . '</a> ';
 			}
 			echo '</p></details>';
-			if ( 'praktiko' === $draft['kind'] ) {
+			if ( 'praktiko' === $draft['kind'] && current_user_can( SD_Roles::CAP_DECIDE ) ) {
 				echo '<hr><h4>Καταχώριση της πράξης στα αιτήματα</h4><p class="sd-help">Όταν υπογραφεί το πρακτικό, καταχωρίστε αριθμό και ημερομηνία σε όλα τα επιλεγμένα αιτήματα που περιμένουν πράξη. Εγκρίνονται και οι εκπαιδευτικοί παίρνουν email.</p>';
 				SD_Frontend::form_open( 'prak_approve' );
 				foreach ( $draft['ids'] as $id ) {

@@ -70,8 +70,8 @@ class SD_Notify {
 	 */
 	public static function may_review( $submitter, $class_id, $user_id = 0 ) {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
-		if ( ! user_can( $user_id, SD_Roles::CAP_REVIEW ) ) {
-			return false;
+		if ( ! user_can( $user_id, SD_Roles::CAP_DECIDE ) ) {
+			return false; // αποφασίζει μόνο λογαριασμός με ρόλο Διεύθυνσης
 		}
 		if ( (int) $submitter === $user_id || ( $class_id && SD_Workshops::is_class_teacher( $class_id, $user_id ) ) ) {
 			return false;
@@ -91,7 +91,7 @@ class SD_Notify {
 		if ( ! isset( $cache[ $k ] ) ) {
 			$cache[ $k ] = false;
 			foreach ( SD_Roles::people() as $u ) {
-				if ( (int) $u->ID !== (int) $submitter && user_can( $u, SD_Roles::CAP_MANAGE ) && ! ( $class_id && SD_Workshops::is_class_teacher( $class_id, $u->ID ) ) ) {
+				if ( (int) $u->ID !== (int) $submitter && user_can( $u, SD_Roles::CAP_DECIDE ) && ! ( $class_id && SD_Workshops::is_class_teacher( $class_id, $u->ID ) ) ) {
 					$cache[ $k ] = true;
 					break;
 				}
@@ -102,6 +102,9 @@ class SD_Notify {
 
 	public static function why_not( $submitter, $class_id ) {
 		$me = get_current_user_id();
+		if ( ! current_user_can( SD_Roles::CAP_DECIDE ) ) {
+			return 'Τον έλεγχο κάνει λογαριασμός με ρόλο Διεύθυνσης· ο λογαριασμός Διαχειριστή δεν αποφασίζει για τα έντυπα.';
+		}
 		if ( (int) $submitter === $me || ( $class_id && SD_Workshops::is_class_teacher( $class_id, $me ) ) ) {
 			return 'Δεν ελέγχετε δικό σας έντυπο ή έντυπο τμήματός σας· τον έλεγχο κάνει άλλος χρήστης της Διεύθυνσης.';
 		}
@@ -127,7 +130,7 @@ class SD_Notify {
 				// Επισκέψεις: η Επιτροπή (οργάνωση) και η Διεύθυνση (πράξη Συλλόγου).
 				$ok = user_can( $u, SD_Roles::CAP_VISITS ) && (int) $u->ID !== (int) $submitter;
 			} else {
-				$ok = $manage_only ? ( user_can( $u, SD_Roles::CAP_MANAGE ) && (int) $u->ID !== (int) $submitter ) : self::may_review( $submitter, $class_id, $u->ID );
+				$ok = $manage_only ? ( user_can( $u, SD_Roles::CAP_DECIDE ) && (int) $u->ID !== (int) $submitter ) : self::may_review( $submitter, $class_id, $u->ID );
 			}
 			if ( $ok ) {
 				$out[ $u->ID ] = $u;

@@ -3,7 +3,9 @@
  * Ρόλοι και δικαιώματα.
  *
  * Ρόλοι WordPress: Εκπαιδευτικός, Επιτροπή, Διεύθυνση. Ο Διαχειριστής του
- * WordPress έχει τεχνικές αρμοδιότητες και, για διευκόλυνση, και της Διεύθυνσης.
+ * WordPress έχει τεχνικές αρμοδιότητες και, για διευκόλυνση, και της Διεύθυνσης,
+ * ΕΚΤΟΣ από τις αποφάσεις ελέγχου (CAP_DECIDE): αυτές μόνο ο ρόλος Διεύθυνσης,
+ * γιατί ο Διαχειριστής μπορεί να είναι άλλο πρόσωπο από τον/τη Διευθυντή/ντρια.
  * Ο ρόλος «Συντονιστής ΣΔ» δεν είναι ρόλος WordPress: ορίζεται ανά Σχέδιο Δράσης.
  */
 
@@ -21,6 +23,8 @@ class SD_Roles {
 	const CAP_VISITS = 'sd_visits';
 	/** Σχολικό έτος, τάξεις, Σχέδια Δράσης, πράξεις, ρυθμίσεις. */
 	const CAP_MANAGE = 'sd_manage';
+	/** Απόφαση ελέγχου (ελέγχθηκε / επιστροφή / έγκριση με πράξη): μόνο ο ρόλος Διεύθυνσης. */
+	const CAP_DECIDE = 'sd_decide';
 
 	public static function definitions() {
 		return array(
@@ -35,7 +39,7 @@ class SD_Roles {
 			),
 			'sd_diefthynsi'    => array(
 				'label' => 'Διεύθυνση',
-				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE ),
+				'caps'  => array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE, self::CAP_DECIDE ),
 			),
 		);
 	}
@@ -54,6 +58,7 @@ class SD_Roles {
 			foreach ( array( self::CAP_ACCESS, self::CAP_REVIEW, self::CAP_VISITS, self::CAP_MANAGE ) as $cap ) {
 				$admin->add_cap( $cap );
 			}
+			$admin->remove_cap( self::CAP_DECIDE );
 		}
 	}
 

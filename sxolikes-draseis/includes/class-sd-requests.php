@@ -358,8 +358,8 @@ class SD_Requests {
 		}
 
 		if ( 'req_review' === $do ) {
-			if ( ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
-				return array( new WP_Error( 'sd', 'Μόνο η Διεύθυνση καταχωρίζει την απόφαση του Συλλόγου.' ), $back );
+			if ( ! current_user_can( SD_Roles::CAP_DECIDE ) ) {
+				return array( new WP_Error( 'sd', 'Την απόφαση του Συλλόγου την καταχωρίζει λογαριασμός με ρόλο Διεύθυνσης.' ), $back );
 			}
 			if ( ! $r || ! in_array( $r->status, array( 'ypovlithike', 'egkrithike' ), true ) ) {
 				return array( new WP_Error( 'sd', 'Το αίτημα δεν έχει υποβληθεί.' ), $back );
@@ -521,7 +521,7 @@ class SD_Requests {
 			self::view( $r, $class );
 		}
 
-		if ( $r && current_user_can( SD_Roles::CAP_MANAGE ) && in_array( $r->status, array( 'ypovlithike', 'egkrithike' ), true ) ) {
+		if ( $r && current_user_can( SD_Roles::CAP_DECIDE ) && in_array( $r->status, array( 'ypovlithike', 'egkrithike' ), true ) ) {
 			$sd_dec = SD_Frontend::decided_open( 'egkrithike' === $r->status, $r, 'Εγκρίθηκε' );
 			echo '<section class="sd-card sd-review" id="apofasi"><h3>Η απόφαση της Διεύθυνσης</h3><p class="sd-help">Καταχωρίστε τον αριθμό και την ημερομηνία της πράξης του Συλλόγου Διδασκόντων. Αν κάτι λείπει, γράψτε τι να διορθωθεί και πατήστε «Επιστροφή για διόρθωση».</p>';
 			SD_Frontend::form_open( 'req_review' );

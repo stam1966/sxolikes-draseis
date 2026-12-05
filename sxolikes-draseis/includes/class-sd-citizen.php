@@ -717,6 +717,9 @@ class SD_Citizen {
 				return array( new WP_Error( 'sd', 'Ο χωρισμός γίνεται από τη Διεύθυνση, σε δράση με «Συμμετέχουν και άλλα τμήματα».' ), $back );
 			}
 			$note = self::text( 'split_note' );
+			if ( ( '' !== trim( $note ) || ! empty( $_POST['keep_ok'] ) ) && ! current_user_can( SD_Roles::CAP_DECIDE ) ) {
+				return array( new WP_Error( 'sd', 'Το σχόλιο ελέγχου και η επαναφορά σε «Ελέγχθηκε» γίνονται από λογαριασμό με ρόλο Διεύθυνσης. Κάντε τον χωρισμό χωρίς αυτά.' ), $back );
+			}
 			$new  = self::split( $dep );
 			if ( '' !== trim( $note ) ) {
 				foreach ( $new as $cid => $nid ) {
