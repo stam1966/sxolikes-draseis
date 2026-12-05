@@ -1091,3 +1091,15 @@
 		});
 	});
 })();
+
+/* Πρακτικά/προσκλήσεις: δείχνει μόνο τα στοιχεία του είδους που διαλέχτηκε. */
+(function () {
+	var form = document.getElementById('sd-prak');
+	if (!form) { return; }
+	function sync() {
+		var k = (form.querySelector('input[name="kind"]:checked') || {}).value;
+		form.querySelectorAll('[data-prak]').forEach(function (f) { f.hidden = f.getAttribute('data-prak') !== k; });
+	}
+	form.addEventListener('change', sync);
+	sync();
+})();

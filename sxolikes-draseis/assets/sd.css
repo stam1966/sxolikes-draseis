@@ -738,7 +738,7 @@ body.sd-body {
 /* =====================================================================
    0.18.0 · Έντυπα 2–4 βήμα-βήμα, πίνακας σχολείου, απόφαση ελέγχου
    ===================================================================== */
-.sd-stepper { list-style: none; margin: .4rem 0 1rem; padding: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.sd-stepper { list-style: none; margin: .4rem 0 1rem; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .sd-stepper li { flex: none; }
 .sd-stepper button { display: inline-flex; align-items: center; gap: .5rem; border: 1px solid var(--sd-line); background: #fff; color: var(--sd-muted); border-radius: 999px; padding: .35rem .85rem .35rem .4rem; font: inherit; font-size: .9rem; cursor: pointer; }
 .sd-stepper .sd-n { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--sd-line); display: grid; place-items: center; font-weight: 700; font-size: .78rem; }
@@ -1046,3 +1046,10 @@ details.sd-inline-edit > summary { font-size: .88rem; }
 .sd-link-out { display: block; margin-top: .35rem; color: var(--sd-ink, #17322f); font-size: .93rem; }
 .sd-link-report { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .5rem; }
 .sd-link-report li { border: 1px solid var(--sd-line); border-radius: 10px; padding: .55rem .8rem; background: #fff; }
+
+/* Απόφαση που έχει ήδη παρθεί: κλειστό πλαίσιο με «Αλλαγή απόφασης» */
+.sd-decided > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sd-decided > summary::-webkit-details-marker { display: none; }
+.sd-decided-change { margin-left: auto; color: var(--sd-accent); text-decoration: underline; font-size: .9rem; }
+.sd-decided[open] .sd-decided-change { visibility: hidden; }
+.sd-decided > .sd-review { margin: .8rem 0 0; box-shadow: none; }

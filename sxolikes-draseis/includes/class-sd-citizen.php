@@ -801,11 +801,13 @@ class SD_Citizen {
 		}
 
 		if ( current_user_can( SD_Roles::CAP_REVIEW ) && in_array( $dep->status, array( 'ypovlithike', 'elegxthike' ), true ) && SD_Notify::review_gate( $dep->submitted_by, $dep->class_id, $dep->status ) ) {
+			$sd_dec = SD_Frontend::decided_open( 'elegxthike' === $dep->status, $dep, 'Ελέγχθηκε' );
 			echo '<section class="sd-card sd-review" id="apofasi"><h3>Η απόφασή σας</h3><p class="sd-help">Αν όλα είναι εντάξει, «Σημείωση ως ελεγμένο». Αν κάτι λείπει, γράψτε τι να διορθωθεί και πατήστε «Επιστροφή για διόρθωση»· ο/η εκπαιδευτικός θα πάρει email με το σχόλιό σας.</p>';
 			SD_Frontend::form_open( 'dep_review' );
 			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '">';
 			echo '<label class="sd-block">Σχόλια (υποχρεωτικά για επιστροφή)<textarea name="review_note" rows="3">' . esc_textarea( $dep->review_note ) . '</textarea></label>';
 			echo '<p><button class="sd-button" type="submit" name="decision" value="ok">Σημείωση ως ελεγμένο</button> <button class="sd-button sd-danger" type="submit" name="decision" value="return">Επιστροφή για διόρθωση</button></p></form></section>';
+			SD_Frontend::decided_close( $sd_dec );
 		}
 	}
 

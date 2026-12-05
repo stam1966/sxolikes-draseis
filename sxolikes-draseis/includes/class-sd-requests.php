@@ -422,6 +422,8 @@ class SD_Requests {
 	public static function render() {
 		if ( isset( $_GET['print'] ) ) {
 			self::render_print( absint( $_GET['print'] ) );
+		} elseif ( isset( $_GET['praktika'] ) ) {
+			SD_Praktika::render();
 		} elseif ( isset( $_GET['elegxos'] ) ) {
 			self::render_check( absint( $_GET['elegxos'] ) );
 		} elseif ( isset( $_GET['id'] ) || isset( $_GET['nea'] ) ) {
@@ -444,8 +446,12 @@ class SD_Requests {
 			$mine[ (int) $c->id ] = true;
 		}
 		$can_new = current_user_can( SD_Roles::CAP_MANAGE ) || $mine;
-		if ( $can_new ) {
-			echo '<p><a class="sd-button" href="' . esc_url( SD_Frontend::url( 'aitimata', array( 'nea' => 1 ) ) ) . '">Νέο αίτημα</a></p>';
+		if ( $can_new || current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			echo '<p>' . ( $can_new ? '<a class="sd-button" href="' . esc_url( SD_Frontend::url( 'aitimata', array( 'nea' => 1 ) ) ) . '">Νέο αίτημα</a> ' : '' );
+			if ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
+				echo '<a class="sd-button sd-quiet" href="' . esc_url( SD_Praktika::url() ) . '">Πρακτικά Συλλόγου και προσκλήσεις</a>';
+			}
+			echo '</p>';
 		}
 		$rows = array();
 		foreach ( self::of_year( $year->id ) as $r ) {
@@ -516,6 +522,7 @@ class SD_Requests {
 		}
 
 		if ( $r && current_user_can( SD_Roles::CAP_MANAGE ) && in_array( $r->status, array( 'ypovlithike', 'egkrithike' ), true ) ) {
+			$sd_dec = SD_Frontend::decided_open( 'egkrithike' === $r->status, $r, 'Εγκρίθηκε' );
 			echo '<section class="sd-card sd-review" id="apofasi"><h3>Η απόφαση της Διεύθυνσης</h3><p class="sd-help">Καταχωρίστε τον αριθμό και την ημερομηνία της πράξης του Συλλόγου Διδασκόντων. Αν κάτι λείπει, γράψτε τι να διορθωθεί και πατήστε «Επιστροφή για διόρθωση».</p>';
 			SD_Frontend::form_open( 'req_review' );
 			echo '<input type="hidden" name="req_id" value="' . (int) $r->id . '"><div class="sd-row">';
@@ -526,6 +533,7 @@ class SD_Requests {
 			}
 			echo '</div><label class="sd-block">Σχόλια (υποχρεωτικά για επιστροφή)<textarea name="review_note" rows="2">' . esc_textarea( $r->review_note ) . '</textarea></label>';
 			echo '<p><button class="sd-button" type="submit" name="decision" value="ok">Καταχώριση πράξης – έγκριση</button> <button class="sd-button sd-danger" type="submit" name="decision" value="return">Επιστροφή για διόρθωση</button></p></form></section>';
+			SD_Frontend::decided_close( $sd_dec );
 		}
 	}
 

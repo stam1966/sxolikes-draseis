@@ -140,7 +140,7 @@ class SD_Frontend {
 		$result = true;
 
 		$plans = SD_Plans::handle( $do );
-		foreach ( array( 'SD_Workshops', 'SD_Citizen', 'SD_Settings', 'SD_Map', 'SD_Requests', 'SD_F4', 'SD_Users', 'SD_ErgPlan', 'SD_AiField', 'SD_PlanImport', 'SD_Notify', 'SD_Wizard', 'SD_Staff', 'SD_PlanUI', 'SD_Archive' ) as $module ) {
+		foreach ( array( 'SD_Workshops', 'SD_Citizen', 'SD_Settings', 'SD_Map', 'SD_Requests', 'SD_Praktika', 'SD_F4', 'SD_Users', 'SD_ErgPlan', 'SD_AiField', 'SD_PlanImport', 'SD_Notify', 'SD_Wizard', 'SD_Staff', 'SD_PlanUI', 'SD_Archive' ) as $module ) {
 			if ( null === $plans ) {
 				$plans = $module::handle( $do );
 			}
@@ -397,6 +397,25 @@ class SD_Frontend {
 				'error' === $msg[0] ? 'sd-error' : 'sd-ok',
 				esc_html( $msg[1] )
 			);
+		}
+	}
+
+	/**
+	 * Όταν η απόφαση έχει ήδη παρθεί, τα κουμπιά ελέγχου κρύβονται σε ένα
+	 * κλειστό «Αλλαγή απόφασης». Επιστρέφει true αν άνοιξε το πλαίσιο.
+	 */
+	public static function decided_open( $final, $obj, $what = 'Ελέγχθηκε' ) {
+		if ( ! $final ) {
+			return false;
+		}
+		$u = ! empty( $obj->reviewed_by ) ? get_userdata( (int) $obj->reviewed_by ) : null;
+		echo '<details class="sd-card sd-decided"><summary><span class="sd-badge sd-badge-ok">✓ ' . esc_html( $what ) . '</span> ' . esc_html( trim( ( $u ? 'από ' . $u->display_name : '' ) . ( ! empty( $obj->reviewed_at ) ? ' · ' . mysql2date( 'd/m/Y', $obj->reviewed_at ) : '' ) ) ) . ' <span class="sd-decided-change">Αλλαγή απόφασης</span></summary>';
+		return true;
+	}
+
+	public static function decided_close( $opened ) {
+		if ( $opened ) {
+			echo '</details>';
 		}
 	}
 
