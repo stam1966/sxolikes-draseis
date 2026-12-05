@@ -1007,6 +1007,29 @@
 	window.addEventListener( 'hashchange', openHash );
 }() );
 
+/* Ακορντεόν «ένα ανοιχτό τη φορά»: όταν ανοίγει μια κάρτα με data-fold-one, κλείνουν οι άλλες της ίδιας ομάδας. */
+( function () {
+	'use strict';
+	document.querySelectorAll( 'details[data-fold-one]' ).forEach( function ( d ) {
+		d.addEventListener( 'toggle', function () {
+			if ( ! d.open ) {
+				return;
+			}
+			var key = d.getAttribute( 'data-fold-one' );
+			document.querySelectorAll( 'details[data-fold-one="' + key + '"]' ).forEach( function ( o ) {
+				if ( o !== d && o.open ) {
+					o.open = false;
+				}
+			} );
+			// Αν κλείσει κάποια από πάνω, η ανοιγμένη μετακινείται: τη φέρνουμε στην οθόνη.
+			var top = d.getBoundingClientRect().top;
+			if ( top < 0 || top > window.innerHeight * 0.6 ) {
+				d.scrollIntoView( { block: 'start', behavior: 'smooth' } );
+			}
+		} );
+	} );
+}() );
+
 /* Λίστα με «Άλλο»: εμφανίζει το πεδίο περιγραφής όταν διαλέγεται το «Άλλο». */
 (function () {
 	function sync(sel) {

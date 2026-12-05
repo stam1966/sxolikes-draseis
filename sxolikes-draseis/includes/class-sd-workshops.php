@@ -515,7 +515,7 @@ class SD_Workshops {
 				$meta[] = (int) $u->weeks . ' εβδ.';
 			}
 			$meta[] = $u->action_id ? '<span class="sd-badge sd-badge-ok">με Σχέδιο Δράσης</span>' : '<span class="sd-badge">χωρίς Σχέδιο Δράσης</span>';
-			echo SD_Docs::fold_open( esc_html( self::UNITS[ $n ] ), implode( ' · ', $meta ), $none_started && 1 === (int) $n, 'id="enotita-' . (int) $n . '"' ); // phpcs:ignore WordPress.Security.EscapeOutput
+			echo SD_Docs::fold_open( esc_html( self::UNITS[ $n ] ), implode( ' · ', $meta ), $none_started && 1 === (int) $n, 'id="enotita-' . (int) $n . '" data-fold-one="f1a"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<div class="sd-unit">';
 			if ( $edit ) {
 				self::unit_form( $class, $u, $actions, $map );
