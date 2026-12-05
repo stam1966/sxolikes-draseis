@@ -1020,7 +1020,8 @@ class SD_Citizen {
 			if ( 'epistrafike' === $dep->status ) {
 				echo '<label class="sd-inline"><input type="checkbox" name="keep_ok" value="1"> Το έντυπο του ' . esc_html( SD_Data::class_label( $class ) ) . ' επανέρχεται σε «Ελέγχθηκε» (επιστράφηκε μόνο για το άλλο τμήμα)</label>';
 			}
-			echo '<p><button class="sd-button" type="submit" onclick="return confirm(\'Χωρισμός σε χωριστά έντυπα ανά τμήμα;\');">Χωρισμός</button></p></form>';
+			// name στο κουμπί: η φόρμα δεν παίρνει τη γραμμή γρήγορης «Αποθήκευσης», που θα έκανε χωρισμό χωρίς επιβεβαίωση.
+			echo '<p><button class="sd-button" type="submit" name="go" value="1" onclick="return confirm(\'Χωρισμός σε χωριστά έντυπα ανά τμήμα;\');">Χωρισμός</button></p></form>';
 		}
 		echo '</details>';
 	}
