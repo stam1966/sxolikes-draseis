@@ -234,16 +234,15 @@ class SD_Citizen {
 		if ( count( $ids ) < 2 ) {
 			return '';
 		}
-		$others = array();
+		$all = array();
 		foreach ( $ids as $cid ) {
-			if ( (int) $cid !== (int) $class->id ) {
-				$c = SD_Data::get_class( $cid );
-				if ( $c ) {
-					$others[] = SD_Data::class_label( $c );
-				}
+			$c = SD_Data::get_class( $cid );
+			if ( $c ) {
+				$all[] = SD_Data::class_label( $c );
 			}
 		}
-		return 'Από κοινού με: ' . implode( ', ', $others ) . ( (int) $dep->class_id !== (int) $class->id ? ' (το έντυπο το συντάσσει το ' . SD_Data::class_label( SD_Data::get_class( $dep->class_id ) ) . ')' : '' );
+		// Ίδιο κείμενο σε όλα τα τμήματα, για να μη φαίνονται σαν δύο δράσεις.
+		return 'Κοινή δράση: ' . implode( ', ', $all ) . ' · το έντυπο το συντάσσει το ' . SD_Data::class_label( SD_Data::get_class( $dep->class_id ) );
 	}
 
 	/** Βλέπει τη δράση: και οι εκπαιδευτικοί των τμημάτων που συμμετέχουν. */
@@ -497,6 +496,12 @@ class SD_Citizen {
 		if ( 'dep_delete' === $do ) {
 			if ( 'proxeiro' !== $dep->status && ! current_user_can( SD_Roles::CAP_MANAGE ) ) {
 				return array( new WP_Error( 'sd', 'Διαγράφεται μόνο πρόχειρη δράση.' ), $back );
+			}
+			$keep = self::shared_duplicate( $dep->class_id, $dep->title, self::extra_ids( $dep ), $dep->id );
+			if ( $keep ) {
+				// Διπλότυπο κοινής δράσης: επισκέψεις και σημεία χάρτη δείχνουν πλέον στο έντυπο που μένει.
+				$wpdb->update( SD_Requests::t(), array( 'citizen_id' => (int) $keep->id ), array( 'citizen_id' => (int) $dep->id ) );
+				$wpdb->update( SD_Map::t(), array( 'citizen_id' => (int) $keep->id ), array( 'citizen_id' => (int) $dep->id ) );
 			}
 			$wpdb->delete( self::t(), array( 'id' => $dep->id ) );
 			return array( true, $list );
@@ -910,7 +915,13 @@ class SD_Citizen {
 			}
 			echo '</section>';
 		} elseif ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
-			echo '<details class="sd-card sd-field"><summary>Διαγραφή δράσης (Διεύθυνση)</summary><p class="sd-help">Για διπλότυπα ή λάθη. Η διαγραφή είναι οριστική και χάνονται όλα τα στοιχεία του εντύπου' . ( self::extra_ids( $dep ) ? ', και για τα τμήματα που συμμετέχουν' : '' ) . '.</p>';
+			$keep = self::shared_duplicate( $dep->class_id, $dep->title, self::extra_ids( $dep ), $dep->id );
+			echo '<details class="sd-card sd-field"' . ( $keep ? ' open' : '' ) . '><summary>Διαγραφή δράσης (Διεύθυνση)</summary>';
+			if ( $keep ) {
+				echo '<p class="sd-pill-fix" style="padding:.6em .8em;border-radius:8px">Υπάρχει και δεύτερο έντυπο για την ίδια κοινή δράση, που το συντάσσει το ' . esc_html( SD_Data::class_label( SD_Data::get_class( $keep->class_id ) ) ) . ''
+				. ' (<a href="' . esc_url( SD_Frontend::url( 'politis', array( 'id' => (int) $keep->id ) ) ) . '">άνοιγμα</a>). Κρατήστε το πιο πλήρες. Αν διαγράψετε αυτό εδώ, οι επισκέψεις και τα σημεία του χάρτη που συνδέονται μαζί του περνούν στο άλλο.</p>';
+			}
+			echo '<p class="sd-help">Η διαγραφή είναι οριστική και χάνονται όλα τα στοιχεία αυτού του εντύπου' . ( self::extra_ids( $dep ) ? ', και για τα τμήματα που συμμετέχουν' : '' ) . '.</p>';
 			SD_Frontend::form_open( 'dep_delete' );
 			echo '<input type="hidden" name="dep_id" value="' . (int) $dep->id . '"><button class="sd-button sd-danger sd-small" type="submit" onclick="return confirm(\'Οριστική διαγραφή της δράσης; Δεν αναιρείται.\');">Διαγραφή δράσης</button></form></details>';
 		}
