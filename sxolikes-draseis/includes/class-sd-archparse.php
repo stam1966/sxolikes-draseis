@@ -89,6 +89,17 @@ class SD_ArchParse {
 		return 'plan';
 	}
 
+	/** Πόσα σχέδια της παλιάς πλατφόρμας έχει το κείμενο (κάθε φόρμα έχει μία φορά τις ετικέτες της). */
+	public static function legacy_count( $text ) {
+		$text = (string) $text;
+		return max(
+			1,
+			(int) preg_match_all( '/Φόρμα\s+Αποτύπωσης\s+Σχεδίου\s+Δράσης/u', $text ),
+			(int) preg_match_all( '/Σχέδιο\s+Δράσης\s*:/u', $text ),
+			(int) preg_match_all( '/Στόχος\s+Βελτίωσης\s*:/u', $text )
+		);
+	}
+
 	/** Σχολικό έτος από το «Σχολικό Έτος: 2023 - 2024» (έτος έναρξης) ή 0. */
 	public static function year( $text ) {
 		if ( preg_match( '/Σχολικό\s+Έτος:?\s*(20\d\d)\s*[-–\/]\s*(20\d\d)/u', (string) $text, $m ) && (int) $m[2] === (int) $m[1] + 1 ) {

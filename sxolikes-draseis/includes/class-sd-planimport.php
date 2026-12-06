@@ -269,6 +269,7 @@ class SD_PlanImport {
 		$act   = null;
 		$field = 'skip';
 		$mode  = 'ylopoiisi';
+		$many  = false;
 		$new_g = function ( $no, $head ) {
 			return array( 'no' => $no, 'head' => $head, 'desc' => array(), 'tools' => array(), 'ways' => array(), 'other_t' => '', 'other_w' => '', 'acts' => array(), 'crit' => array() );
 		};
@@ -292,6 +293,10 @@ class SD_PlanImport {
 		foreach ( $lines as $l ) {
 			// Νέος στόχος: «Στόχος 1», «Στόχος 1 / 3», «Στόχος 1: …».
 			if ( preg_match( '/^Στόχος\s*(\d)(?:\s*\/\s*\d)?\b\s*[:.]?\s*(.*)$/u', $l, $m ) ) {
+				if ( 1 === (int) $m[1] && ( $g || $goals ) && ! $many ) {
+					$many              = true;
+					$res['warnings'][] = 'Το κείμενο φαίνεται να έχει περισσότερα από ένα σχέδια (ο «Στόχος 1» εμφανίζεται ξανά). Επικολλήστε ένα σχέδιο κάθε φορά, αλλιώς θα ενωθούν σε ένα.';
+				}
 				$close_g();
 				$g     = $new_g( (int) $m[1], trim( $m[2] ) );
 				$field = 'ghead';

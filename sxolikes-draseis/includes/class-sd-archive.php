@@ -255,6 +255,10 @@ class SD_Archive {
 			return array( new WP_Error( 'sd', 'Επικολλήστε πρώτα το κείμενο από την πλατφόρμα.' ), $back );
 		}
 		$type   = SD_ArchParse::detect( $text );
+		$many   = 'legacy' === $type ? SD_ArchParse::legacy_count( $text ) : 1;
+		if ( $many > 1 ) {
+			return array( new WP_Error( 'sd', 'Το κείμενο έχει ' . $many . ' σχέδια μαζί. Επικολλήστε ένα σχέδιο κάθε φορά: αντιγράψτε τη «Φόρμα Αποτύπωσης» του πρώτου, πατήστε «Προεπισκόπηση» και «Εισαγωγή», και μετά κάντε το ίδιο για το επόμενο.' ), $back );
+		}
 		$found  = SD_ArchParse::year( $text );
 		$chosen = absint( $_POST['start_year'] ?? 0 );
 		$start  = $found ? $found : $chosen;
