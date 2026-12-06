@@ -20,6 +20,34 @@ class SD_PlanImport {
 		return 'sd_imp_' . get_current_user_id() . '_' . (int) $plan_id;
 	}
 
+	/**
+	 * Το επικολλημένο κείμενο. Το sd.js το στέλνει κωδικοποιημένο (text_b64), γιατί
+	 * τα φίλτρα ασφαλείας του server (ModSecurity) απορρίπτουν συχνά μεγάλα κείμενα
+	 * με σύμβολα και η αποστολή τελειώνει σε σφάλμα του server πριν φτάσει στην εφαρμογή.
+	 */
+	public static function posted_text( $field = 'text' ) {
+		if ( isset( $_POST[ $field . '_b64' ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			$raw = base64_decode( preg_replace( '/[^A-Za-z0-9+\/=]/', '', (string) wp_unslash( $_POST[ $field . '_b64' ] ) ), true ); // phpcs:ignore
+			if ( false !== $raw ) {
+				return wp_check_invalid_utf8( $raw, true );
+			}
+		}
+		return isset( $_POST[ $field ] ) ? (string) wp_unslash( $_POST[ $field ] ) : ''; // phpcs:ignore
+	}
+
+	/**
+	 * Εκτελεί την ανάλυση χωρίς να «σκάσει» η σελίδα: σε απρόβλεπτο σφάλμα
+	 * επιστρέφει WP_Error με μήνυμα για τον χρήστη και γράφει την αιτία στο log.
+	 */
+	public static function safely( $fn ) {
+		try {
+			return $fn();
+		} catch ( Throwable $e ) {
+			error_log( 'Σχολικές Δράσεις, εισαγωγή: ' . $e->getMessage() . ' @ ' . basename( $e->getFile() ) . ':' . $e->getLine() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions
+			return new WP_Error( 'sd', 'Το κείμενο δεν μπόρεσε να διαβαστεί (' . basename( $e->getFile() ) . ':' . $e->getLine() . '). Δοκιμάστε να αντιγράψετε μόνο τη σελίδα του σχεδίου ή ειδοποιήστε τον διαχειριστή.' );
+		}
+	}
+
 	/* =================== Ανάλυση κειμένου =================== */
 
 	/** Κανονικοποίηση για συγκρίσεις: πεζά, χωρίς τόνους, μονά κενά. */
@@ -557,12 +585,18 @@ class SD_PlanImport {
 			return array( true, SD_Frontend::url( 'sxedia', array( 'id' => $plan->id ) ) );
 		}
 		if ( 'plan_import_preview' === $do ) {
-			$text = isset( $_POST['text'] ) ? (string) wp_unslash( $_POST['text'] ) : '';
-			$text = mb_substr( wp_strip_all_tags( $text ), 0, self::MAX_TEXT );
+			$text = mb_substr( wp_strip_all_tags( self::posted_text() ), 0, self::MAX_TEXT );
 			if ( '' === trim( $text ) ) {
 				return array( new WP_Error( 'sd', 'Επικολλήστε πρώτα το κείμενο από την πλατφόρμα.' ), $page );
 			}
-			$res = self::parse( $text );
+			$res = self::safely(
+				function () use ( $text ) {
+					return self::parse( $text );
+				}
+			);
+			if ( is_wp_error( $res ) ) {
+				return array( $res, $page );
+			}
 			set_transient( self::key( $plan->id ), $res, HOUR_IN_SECONDS );
 			set_transient( 'sd_msg_' . get_current_user_id(), array( $res['goals'] ? 'ok' : 'error', $res['goals'] ? 'Βρέθηκαν ' . count( $res['goals'] ) . ' στόχοι. Ελέγξτε την προεπισκόπηση και πατήστε «Εισαγωγή».' : 'Δεν αναγνωρίστηκε σχέδιο στο κείμενο.' ), 60 );
 			return array( true, $page . '#proepiskopisi' );
@@ -735,7 +769,7 @@ class SD_PlanImport {
 		echo '<p class="sd-help">Μπορείτε να επικολλήσετε δύο κείμενα το ένα κάτω από το άλλο, π.χ. το PDF και την κορυφή της «Επεξεργασίας φόρμας». Με την «Ανάλυση» δεν αλλάζει τίποτα ακόμη.</p>';
 		SD_Frontend::form_open( 'plan_import_preview' );
 		echo '<input type="hidden" name="plan_id" value="' . (int) $plan->id . '">';
-		echo '<textarea name="text" rows="10" placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
+		echo '<textarea name="text" rows="10" data-b64 placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
 		echo '<p><button class="sd-button" type="submit">Ανάλυση</button></p></form></section>';
 
 		$res = get_transient( self::key( $plan->id ) );

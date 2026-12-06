@@ -59,6 +59,37 @@
 		update();
 	} );
 
+	// Επικολλημένα κείμενα: στέλνονται κωδικοποιημένα (base64), γιατί τα φίλτρα
+	// ασφαλείας του server απορρίπτουν συχνά μεγάλα κείμενα με σύμβολα.
+	function b64( text ) {
+		var bytes = new TextEncoder().encode( text ), bin = '', i;
+		for ( i = 0; i < bytes.length; i += 8192 ) {
+			bin += String.fromCharCode.apply( null, bytes.subarray( i, i + 8192 ) );
+		}
+		return btoa( bin );
+	}
+	document.querySelectorAll( 'textarea[data-b64]' ).forEach( function ( ta ) {
+		var form = ta.form, name = ta.name;
+		if ( ! form || ! name || ! window.TextEncoder ) {
+			return;
+		}
+		form.addEventListener( 'submit', function () {
+			var h = form.querySelector( 'input[name="' + name + '_b64"]' );
+			if ( ! h ) {
+				h = document.createElement( 'input' );
+				h.type = 'hidden';
+				h.name = name + '_b64';
+				form.appendChild( h );
+			}
+			h.value = b64( ta.value );
+			ta.removeAttribute( 'name' );
+		} );
+		// Επιστροφή με «Πίσω»: το πεδίο ξαναπαίρνει το όνομά του.
+		window.addEventListener( 'pageshow', function () {
+			ta.name = name;
+		} );
+	} );
+
 	document.querySelectorAll( '[data-copy]' ).forEach( function ( btn ) {
 		btn.addEventListener( 'click', function () {
 			var box = btn.closest( '.sd-copy' );

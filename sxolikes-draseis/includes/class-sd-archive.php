@@ -147,11 +147,18 @@ class SD_Archive {
 			$ev   = self::get_eval( $plan->id );
 			$ev   = $ev ? $ev : array();
 			if ( 'arx_eval_parse' === $do ) {
-				$text = mb_substr( wp_strip_all_tags( (string) wp_unslash( $_POST['text'] ?? '' ) ), 0, SD_PlanImport::MAX_TEXT );
+				$text = mb_substr( wp_strip_all_tags( SD_PlanImport::posted_text() ), 0, SD_PlanImport::MAX_TEXT );
 				if ( '' === trim( $text ) ) {
 					return array( new WP_Error( 'sd', 'Επικολλήστε πρώτα το κείμενο της αποτίμησης.' ), $page );
 				}
-				$new = SD_ArchParse::legacy( $text )['eval'];
+				$new = SD_PlanImport::safely(
+					function () use ( $text ) {
+						return SD_ArchParse::legacy( $text )['eval'];
+					}
+				);
+				if ( is_wp_error( $new ) ) {
+					return array( $new, $page );
+				}
 				if ( ! SD_ArchParse::has_eval( $new ) ) {
 					self::msg( 'error', 'Δεν αναγνωρίστηκαν ενότητες αποτίμησης (π.χ. «Αποτελέσματα», «Δυσκολίες», «Βαθμός επίτευξης»). Συμπληρώστε τα πεδία με το χέρι.' );
 					return array( true, $page );
@@ -184,10 +191,13 @@ class SD_Archive {
 				return array( true, $back );
 
 			case 'arx_preview':
-				return self::preview_post( $back );
-
 			case 'arx_apply':
-				return self::apply_post( $back );
+				$r = SD_PlanImport::safely(
+					function () use ( $do, $back ) {
+						return 'arx_preview' === $do ? self::preview_post( $back ) : self::apply_post( $back );
+					}
+				);
+				return is_wp_error( $r ) ? array( $r, $back ) : $r;
 
 			case 'arx_delete':
 				$plan = SD_Plans::get_plan( absint( $_POST['plan_id'] ?? 0 ) );
@@ -240,7 +250,7 @@ class SD_Archive {
 	}
 
 	private static function preview_post( $back ) {
-		$text = mb_substr( wp_strip_all_tags( (string) wp_unslash( $_POST['text'] ?? '' ) ), 0, SD_PlanImport::MAX_TEXT );
+		$text = mb_substr( wp_strip_all_tags( SD_PlanImport::posted_text() ), 0, SD_PlanImport::MAX_TEXT );
 		if ( '' === trim( $text ) ) {
 			return array( new WP_Error( 'sd', 'Επικολλήστε πρώτα το κείμενο από την πλατφόρμα.' ), $back );
 		}
@@ -671,10 +681,23 @@ class SD_Archive {
 			echo '<option value="' . (int) $y . '"' . selected( $sel, true, false ) . '>' . (int) $y . '-' . (int) ( $y + 1 ) . '</option>';
 		}
 		echo '</select></label><label>Κωδικός σχεδίου (προαιρετικά) <input name="code" size="5" placeholder="ΣΔ1" value="' . esc_attr( is_array( $t ) ? $t['code'] : '' ) . '"></label></div>';
-		echo '<textarea name="text" rows="8" placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
+		echo '<textarea name="text" rows="8" data-b64 placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
 		echo '<p><button class="sd-button" type="submit">Ανάλυση</button></p></form>';
 		if ( is_array( $t ) ) {
-			self::import_preview( $t );
+			ob_start();
+			$r = SD_PlanImport::safely(
+				function () use ( $t ) {
+					self::import_preview( $t );
+					return true;
+				}
+			);
+			$html = ob_get_clean();
+			if ( is_wp_error( $r ) ) {
+				delete_transient( self::tkey() );
+				echo '<p class="sd-notice sd-error">' . esc_html( $r->get_error_message() ) . '</p>';
+			} else {
+				echo $html; // phpcs:ignore WordPress.Security.EscapeOutput
+			}
 		}
 		echo SD_Docs::fold_close(); // phpcs:ignore WordPress.Security.EscapeOutput
 	}
@@ -858,7 +881,7 @@ class SD_Archive {
 
 		echo '<section class="sd-card"><h3>Από την πλατφόρμα</h3><p class="sd-help">Ανοίξτε την αποτίμηση του σχεδίου στην πλατφόρμα (ή το PDF της), πατήστε <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> και επικολλήστε εδώ. Η εφαρμογή συμπληρώνει όσα αναγνωρίσει (βαθμός επίτευξης, αποτελέσματα, δυσκολίες, προτάσεις)· τα υπόλοιπα τα γράφετε παρακάτω.</p>';
 		SD_Frontend::form_open( 'arx_eval_parse' );
-		echo '<input type="hidden" name="plan_id" value="' . (int) $plan->id . '"><textarea name="text" rows="6" placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
+		echo '<input type="hidden" name="plan_id" value="' . (int) $plan->id . '"><textarea name="text" rows="6" data-b64 placeholder="Επικόλληση εδώ (Ctrl+V)"></textarea>';
 		echo '<p><button class="sd-button sd-small" type="submit">Συμπλήρωση από το κείμενο</button></p></form></section>';
 
 		SD_Frontend::form_open( 'arx_eval_save' );
