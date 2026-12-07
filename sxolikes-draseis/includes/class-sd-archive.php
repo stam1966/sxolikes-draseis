@@ -218,8 +218,18 @@ class SD_Archive {
 				}
 				$deg           = absint( $_POST['degree'] ?? 0 );
 				$rep['degree'] = isset( SD_ArchParse::DEGREES[ $deg ] ) ? $deg : 0;
+				$posted        = isset( $_POST['axis'] ) && is_array( $_POST['axis'] ) ? wp_unslash( $_POST['axis'] ) : array();
+				foreach ( SD_Eval::AXES as $n => $ax ) {
+					$v = min( 4, absint( $posted[ $n ] ?? 0 ) );
+					if ( isset( $rep['axes'][ $n ] ) ) {
+						$rep['axes'][ $n ][0] = $v;
+					} elseif ( $v ) {
+						$rep['axes'][ $n ] = array( $v, '' );
+					}
+				}
+				ksort( $rep['axes'] );
 				update_option( self::OPT_REPORT . $yid, $rep, false );
-				self::msg( 'ok', 'Ο βαθμός επίτευξης της Έκθεσης αποθηκεύτηκε.' );
+				self::msg( 'ok', 'Οι βαθμολογίες της Έκθεσης αποθηκεύτηκαν.' );
 				return array( true, self::url( array( 'ekthesi' => $yid ) ) );
 
 			case 'arx_report_delete':
@@ -625,7 +635,7 @@ class SD_Archive {
 				$ev     = self::get_eval( $p->id );
 				$evald += ( $ev && ! empty( $ev['degree'] ) ) ? 1 : 0;
 			}
-			$meta = '<span>' . count( $plans ) . ' ' . ( 1 === count( $plans ) ? 'σχέδιο' : 'σχέδια' ) . '</span>' . ( $plans ? '<span>' . (int) $evald . ' με βαθμό επίτευξης</span>' : '' ) . '<span>' . ( $rep ? 'Ετήσια Έκθεση' : 'χωρίς Έκθεση' ) . '</span>';
+			$meta = '<span>' . count( $plans ) . ' ' . ( 1 === count( $plans ) ? 'σχέδιο' : 'σχέδια' ) . '</span>' . ( $plans ? '<span>' . (int) $evald . ' από ' . count( $plans ) . ' σχέδια με δική τους αποτίμηση</span>' : '' ) . '<span>' . ( $rep ? 'Ετήσια Έκθεση' . ( ! empty( $rep['degree'] ) && isset( SD_ArchParse::DEGREES[ $rep['degree'] ] ) ? ': επίτευξη ' . esc_html( SD_ArchParse::DEGREES[ $rep['degree'] ] ) : '' ) : 'χωρίς Έκθεση' ) . '</span>';
 			echo SD_Docs::fold_open( esc_html( $y->label ), $meta, $first, 'id="etos-' . (int) $y->id . '"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 			$first = false;
 			if ( $rep ) {
@@ -881,17 +891,32 @@ class SD_Archive {
 			return;
 		}
 		echo '<h2>Ετήσια Έκθεση Εσωτερικής Αξιολόγησης ' . esc_html( self::year_label( $year_id ) ) . '</h2>';
+		if ( ! empty( $r['degree'] ) && isset( SD_ArchParse::DEGREES[ $r['degree'] ] ) ) {
+			echo '<p><span class="sd-arx-deg is-d' . (int) $r['degree'] . '">Βαθμός επίτευξης των στόχων: ' . (int) $r['degree'] . ' = ' . esc_html( SD_ArchParse::DEGREES[ $r['degree'] ] ) . '</span></p>';
+		}
 		if ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			$missing = empty( $r['degree'] );
+			foreach ( SD_Eval::AXES as $n => $ax ) {
+				$missing = $missing || empty( $r['axes'][ $n ][0] );
+			}
+			echo '<details class="sd-card sd-noprint"' . ( $missing ? ' open' : '' ) . '><summary><strong>Βαθμολογίες της Έκθεσης</strong>' . ( $missing ? ' <span class="sd-meta">· λείπουν κάποιες: διαλέξτε τις όπως είναι στην Έκθεση της πλατφόρμας</span>' : '' ) . '</summary>';
 			SD_Frontend::form_open( 'arx_report_degree' );
 			echo '<input type="hidden" name="year_id" value="' . (int) $year_id . '">';
-			echo '<p class="sd-noprint"><label>Βαθμός επίτευξης των στόχων <select name="degree"><option value="0">—</option>';
+			echo '<table class="sd-table"><thead><tr><th>Άξονας</th><th>Αξιολόγηση</th></tr></thead><tbody>';
+			foreach ( SD_Eval::AXES as $n => $ax ) {
+				$cur = (int) ( $r['axes'][ $n ][0] ?? 0 );
+				echo '<tr><td>' . esc_html( $ax[0] ) . '</td><td><select name="axis[' . (int) $n . ']" aria-label="' . esc_attr( 'Αξιολόγηση: ' . $ax[0] ) . '"><option value="0">—</option>';
+				for ( $k = 4; $k >= 1; $k-- ) {
+					echo '<option value="' . (int) $k . '"' . selected( $cur, $k, false ) . '>' . (int) $k . '</option>';
+				}
+				echo '</select></td></tr>';
+			}
+			echo '</tbody></table>';
+			echo '<p><label>Βαθμός επίτευξης των στόχων (ενότητα Γ) <select name="degree"><option value="0">—</option>';
 			foreach ( SD_ArchParse::DEGREES as $k => $l ) {
 				echo '<option value="' . (int) $k . '"' . selected( (int) $r['degree'], $k, false ) . '>' . (int) $k . ' = ' . esc_html( $l ) . '</option>';
 			}
-			echo '</select></label> <button class="sd-button sd-small" type="submit">Αποθήκευση</button></p></form>';
-			if ( empty( $r['degree'] ) ) {
-				echo '<p class="sd-help sd-noprint">Ο βαθμός δεν αναγνωρίστηκε από το κείμενο. Διαλέξτε τον όπως είναι στην Έκθεση της πλατφόρμας.</p>';
-			}
+			echo '</select></label></p><p><button class="sd-button sd-small" type="submit">Αποθήκευση βαθμολογιών</button></p></form></details>';
 		}
 		echo '<section class="sd-card">';
 		self::report_body( $r );
