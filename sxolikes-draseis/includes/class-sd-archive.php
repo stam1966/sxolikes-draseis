@@ -132,7 +132,7 @@ class SD_Archive {
 	}
 
 	public static function handle( $do ) {
-		$ours = array( 'arx_preview', 'arx_apply', 'arx_cancel', 'arx_eval_save', 'arx_eval_parse', 'arx_continue', 'arx_ai', 'arx_delete', 'arx_report_delete' );
+		$ours = array( 'arx_preview', 'arx_apply', 'arx_cancel', 'arx_eval_save', 'arx_eval_parse', 'arx_continue', 'arx_ai', 'arx_delete', 'arx_report_delete', 'arx_report_degree' );
 		if ( ! in_array( $do, $ours, true ) ) {
 			return null;
 		}
@@ -209,6 +209,18 @@ class SD_Archive {
 				SD_Plans::delete_plan( $plan->id );
 				self::msg( 'ok', 'Το σχέδιο διαγράφηκε από το αρχείο.' );
 				return array( true, $back );
+
+			case 'arx_report_degree':
+				$yid = absint( $_POST['year_id'] ?? 0 );
+				$rep = self::get_report( $yid );
+				if ( ! $rep ) {
+					return array( new WP_Error( 'sd', 'Δεν βρέθηκε Έκθεση.' ), $back );
+				}
+				$deg           = absint( $_POST['degree'] ?? 0 );
+				$rep['degree'] = isset( SD_ArchParse::DEGREES[ $deg ] ) ? $deg : 0;
+				update_option( self::OPT_REPORT . $yid, $rep, false );
+				self::msg( 'ok', 'Ο βαθμός επίτευξης της Έκθεσης αποθηκεύτηκε.' );
+				return array( true, self::url( array( 'ekthesi' => $yid ) ) );
 
 			case 'arx_report_delete':
 				delete_option( self::OPT_REPORT . absint( $_POST['year_id'] ?? 0 ) );
@@ -868,7 +880,20 @@ class SD_Archive {
 			echo '<p class="sd-notice sd-error">Δεν βρέθηκε Έκθεση.</p>';
 			return;
 		}
-		echo '<h2>Ετήσια Έκθεση Εσωτερικής Αξιολόγησης ' . esc_html( self::year_label( $year_id ) ) . '</h2><section class="sd-card">';
+		echo '<h2>Ετήσια Έκθεση Εσωτερικής Αξιολόγησης ' . esc_html( self::year_label( $year_id ) ) . '</h2>';
+		if ( current_user_can( SD_Roles::CAP_MANAGE ) ) {
+			SD_Frontend::form_open( 'arx_report_degree' );
+			echo '<input type="hidden" name="year_id" value="' . (int) $year_id . '">';
+			echo '<p class="sd-noprint"><label>Βαθμός επίτευξης των στόχων <select name="degree"><option value="0">—</option>';
+			foreach ( SD_ArchParse::DEGREES as $k => $l ) {
+				echo '<option value="' . (int) $k . '"' . selected( (int) $r['degree'], $k, false ) . '>' . (int) $k . ' = ' . esc_html( $l ) . '</option>';
+			}
+			echo '</select></label> <button class="sd-button sd-small" type="submit">Αποθήκευση</button></p></form>';
+			if ( empty( $r['degree'] ) ) {
+				echo '<p class="sd-help sd-noprint">Ο βαθμός δεν αναγνωρίστηκε από το κείμενο. Διαλέξτε τον όπως είναι στην Έκθεση της πλατφόρμας.</p>';
+			}
+		}
+		echo '<section class="sd-card">';
 		self::report_body( $r );
 		echo '</section>';
 	}

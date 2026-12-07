@@ -342,6 +342,7 @@ $1
 		$func = '';
 		$item = null;
 		$in_c = false;
+		$seen = 0;
 		foreach ( self::lines( $text, self::SPLIT_REPORT ) as $line ) {
 			$n = self::n( $line );
 			if ( 0 === mb_strpos( $n, 'β. συνολικη αποτιμηση' ) ) {
@@ -392,7 +393,12 @@ $1
 			}
 			// Ενότητα Γ.
 			if ( 0 === mb_strpos( $n, 'βαθμοσ επιτευξησ' ) ) {
-				$mode = 'degree';
+				$mode  = 'degree';
+				$seen  = 0;
+				if ( preg_match( '/([1-4])\s*=\s*\p{L}/u', $line, $m ) ) {
+					$r['degree'] = (int) $m[1];
+					$mode        = 'skip';
+				}
 				continue;
 			}
 			if ( 0 === mb_strpos( $n, 'σημαντικοτερα αποτελεσματα' ) ) {
@@ -412,8 +418,14 @@ $1
 				continue;
 			}
 			if ( 'degree' === $mode ) {
-				$r['degree'] = self::degree( $line );
-				$mode        = 'skip';
+				// Η τιμή μπορεί να έρθει μετά από κενές/βοηθητικές γραμμές. Αν η αντιγραφή
+				// έφερε όλη τη λίστα επιλογών (4, 3, 2, 1), δεν φαίνεται ποια επιλέχθηκε.
+				$d = self::degree( $line );
+				if ( $d ) {
+					$r['degree'] = ++$seen > 1 ? 0 : $d;
+				} elseif ( $seen || mb_strlen( $n ) > 60 ) {
+					$mode = 'skip';
+				}
 			} elseif ( 'results' === $mode || 'difficulties' === $mode || 'practices' === $mode ) {
 				if ( '(προαιρετικα).' === $n || '(προαιρετικα)' === $n ) {
 					continue;
@@ -440,6 +452,10 @@ $1
 		}
 		if ( $item && '' !== $item[1] ) {
 			$r['train_needs'][] = ( $item[0] ? $item[0] . ': ' : '' ) . $item[1];
+		}
+		// Τελευταία προσπάθεια σε κείμενο χωρίς αλλαγές γραμμής.
+		if ( ! $r['degree'] && empty( $seen ) && 1 === preg_match_all( '/Βαθμός\s+επίτευξης.{0,80}?([1-4])\s*=\s*(?:Πλήρως|Σε\s+μεγάλο|Σε\s+μικρό|Καθόλου)/us', (string) $text, $m ) ) {
+			$r['degree'] = (int) $m[1][0];
 		}
 		return $r;
 	}
