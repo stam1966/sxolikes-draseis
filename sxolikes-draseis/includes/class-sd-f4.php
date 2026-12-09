@@ -53,8 +53,10 @@ class SD_F4 {
 		}
 		$ids = array();
 		foreach ( SD_Workshops::units( SD_Workshops::form_of_class( $class->id ) ) as $u ) {
-			if ( $u->action_id && isset( $action_plan[ (int) $u->action_id ] ) ) {
-				$ids[ $action_plan[ (int) $u->action_id ] ] = true;
+			foreach ( SD_Workshops::action_ids( $u ) as $a ) {
+				if ( isset( $action_plan[ $a ] ) ) {
+					$ids[ $action_plan[ $a ] ] = true;
+				}
 			}
 		}
 		foreach ( SD_Citizen::of_class( $class->id ) as $d ) {

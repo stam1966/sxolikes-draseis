@@ -179,8 +179,14 @@ class SD_Link {
 				$out[] = array( $n, 'empty', 'Η ενότητα δεν έχει ακόμη περιεχόμενο.' );
 				continue;
 			}
-			if ( $u->action_id && isset( $cands[ (int) $u->action_id ] ) ) {
-				$out[] = array( $n, 'ok', 'Συνδέεται με: ' . $cands[ (int) $u->action_id ][3] );
+			$with = array();
+			foreach ( SD_Workshops::action_ids( $u ) as $a ) {
+				if ( isset( $cands[ $a ] ) ) {
+					$with[] = $cands[ $a ][3];
+				}
+			}
+			if ( $with ) {
+				$out[] = array( $n, 'ok', 'Συνδέεται με: ' . implode( ' · ', $with ) );
 				continue;
 			}
 			list( $id, $label, $why, $src ) = self::suggest( $class, $text, $use_ai );

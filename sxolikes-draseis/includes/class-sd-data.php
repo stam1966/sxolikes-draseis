@@ -167,6 +167,7 @@ class SD_Data {
 				activities text NOT NULL,
 				material varchar(500) NOT NULL DEFAULT '',
 				action_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				action_ids varchar(500) NOT NULL DEFAULT '',
 				citizen_hours tinyint(3) unsigned NOT NULL DEFAULT 0,
 				visits text NOT NULL,
 				deliverable varchar(500) NOT NULL DEFAULT '',

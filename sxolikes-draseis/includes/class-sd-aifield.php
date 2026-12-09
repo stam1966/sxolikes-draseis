@@ -283,8 +283,8 @@ class SD_AiField {
 	private static function plans_text( $class ) {
 		$linked = array();
 		foreach ( SD_Workshops::units( SD_Workshops::form_of_class( $class->id ) ) as $n => $u ) {
-			if ( $u->action_id ) {
-				$linked[ (int) $u->action_id ] = $n;
+			foreach ( SD_Workshops::action_ids( $u ) as $a ) {
+				$linked[ $a ] = $n;
 			}
 		}
 		$out = array();

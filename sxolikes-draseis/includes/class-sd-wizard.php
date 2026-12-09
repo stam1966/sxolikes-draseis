@@ -31,7 +31,7 @@ class SD_Wizard {
 		'weeks'         => array( 'weeks', '' ),
 		'skills'        => array( 'skills', '' ),
 		'material'      => array( 'material', 'material' ),
-		'action_id'     => array( 'action_id', '' ),
+		'action_ids'    => array( 'action_ids', '' ),
 		'citizen_hours' => array( 'citizen_hours', '' ),
 		'visits'        => array( 'visits', 'partners' ),
 		'deliverable'   => array( 'deliverable', 'products' ),
@@ -106,7 +106,8 @@ class SD_Wizard {
 		if ( '' === $out['title'] ) {
 			$out['title'] = (string) ( $vals['our_title'] ?? '' );
 		}
-		$out['subtheme'] = SD_Workshops::class_subtheme_id( $class, $c );
+		$out['subtheme']   = SD_Workshops::class_subtheme_id( $class, $c );
+		$out['action_ids'] = implode( ',', SD_Workshops::action_ids( $u ) );
 		return array( $out, $u );
 	}
 
@@ -133,14 +134,8 @@ class SD_Wizard {
 			case 'skills':
 				$v = is_array( $value ) ? $value : explode( ',', (string) $value );
 				return implode( ',', array_values( array_intersect( array_keys( SD_Workshops::SKILLS ), array_map( 'sanitize_key', $v ) ) ) );
-			case 'action_id':
-				$id = absint( $value );
-				foreach ( SD_Plans::year_actions( $class->year_id, $class->grade ) as $row ) {
-					if ( (int) $row[2]->id === $id ) {
-						return $id;
-					}
-				}
-				return 0;
+			case 'action_ids':
+				return implode( ',', SD_Workshops::valid_action_ids( $class, is_array( $value ) ? $value : explode( ',', (string) $value ) ) );
 			case 'title':
 			case 'material':
 			case 'deliverable':
@@ -184,6 +179,9 @@ class SD_Wizard {
 			}
 		}
 
+		if ( isset( $unit_row['action_ids'] ) ) {
+			$unit_row['action_id'] = (int) strtok( $unit_row['action_ids'] . ',', ',' );
+		}
 		if ( $unit_row ) {
 			$form  = SD_Workshops::ensure_form( $class );
 			$units = SD_Workshops::units( $form );
@@ -229,7 +227,7 @@ class SD_Wizard {
 		if ( $exists ) {
 			$wpdb->update( $t, $row, array( 'id' => (int) $exists ) );
 		} else {
-			$base = array( 'cycle' => 0, 'title' => '', 'weeks' => 0, 'skills' => '', 'goals' => '', 'activities' => '', 'material' => '', 'action_id' => 0, 'citizen_hours' => 0, 'visits' => '', 'deliverable' => '' );
+			$base = array( 'cycle' => 0, 'title' => '', 'weeks' => 0, 'skills' => '', 'goals' => '', 'activities' => '', 'material' => '', 'action_id' => 0, 'action_ids' => '', 'citizen_hours' => 0, 'visits' => '', 'deliverable' => '' );
 			$wpdb->insert( $t, array_merge( $base, $row, array( 'f1a_id' => $form->id, 'unit_no' => $n ) ) );
 		}
 		$wpdb->update( SD_Data::table( 'f1a' ), array( 'updated_by' => get_current_user_id(), 'updated_at' => current_time( 'mysql' ) ), array( 'id' => $form->id ) );
@@ -311,6 +309,9 @@ class SD_Wizard {
 			}
 			if ( isset( $post['skills_sent'] ) && ! isset( $post['skills'] ) ) {
 				$data['skills'] = array();
+			}
+			if ( isset( $post['action_ids_sent'] ) && ! isset( $post['action_ids'] ) ) {
+				$data['action_ids'] = array();
 			}
 			$res = $data ? self::save( $class, $k, $data ) : true;
 		}
@@ -456,7 +457,7 @@ class SD_Wizard {
 			$miss            = self::missing( $vals, $u );
 			// Τα βήματα 3–4 είναι προαιρετικά: «✓» μόνο αν έχουν κάτι.
 			$opt = array(
-				3 => (int) $vals['action_id'] || (int) $vals['citizen_hours'] || '' !== trim( $vals['visits'] . $vals['deliverable'] ),
+				3 => '' !== $vals['action_ids'] || (int) $vals['citizen_hours'] || '' !== trim( $vals['visits'] . $vals['deliverable'] ),
 				4 => '' !== trim( $vals['teachers'] . $vals['adaptations'] ),
 			);
 			foreach ( self::STEPS as $n => $l ) {
@@ -551,11 +552,11 @@ class SD_Wizard {
 	private static function step_3( $class, $c, $vals, $dis, $lock ) {
 		self::q( 'Με τι συνδέεται το εργαστήριο;', 'Όλα προαιρετικά. Αν δεν ξέρετε ακόμη, προχωρήστε· τα συμπληρώνετε όποτε θέλετε.' );
 		$actions = SD_Plans::year_actions( $class->year_id, $class->grade );
-		echo '<fieldset class="sd-field"><legend>Υπηρετεί κάποιο Σχέδιο Δράσης του σχολείου;</legend><div class="sd-choices sd-choices-list">';
-		echo '<label class="sd-choice"><input type="radio" name="action_id" value="0"' . checked( (int) $vals['action_id'], 0, false ) . $lock . '><b>Όχι</b></label>';
+		$picked  = array_map( 'intval', array_filter( explode( ',', $vals['action_ids'] ) ) );
+		echo '<fieldset class="sd-field"><legend>Υπηρετεί κάποιο Σχέδιο Δράσης του σχολείου;</legend><span class="sd-fhint">Επιλέξτε όσες ενέργειες υπηρετεί το εργαστήριο, μία ή περισσότερες. Αφήστε τα όλα κενά αν δεν συνδέεται.</span><input type="hidden" name="action_ids_sent" value="1"><div class="sd-choices sd-choices-list">';
 		foreach ( $actions as $row ) {
 			list( $p, $g, $a ) = $row;
-			echo '<label class="sd-choice"><input type="radio" name="action_id" value="' . (int) $a->id . '"' . checked( (int) $vals['action_id'], (int) $a->id, false ) . $lock . '><b>' . esc_html( $p->title ) . '</b><small>' . esc_html( wp_html_excerpt( $a->description, 140, '…' ) ) . '</small></label>';
+			echo '<label class="sd-choice"><input type="checkbox" name="action_ids[]" value="' . (int) $a->id . '"' . ( in_array( (int) $a->id, $picked, true ) ? ' checked' : '' ) . $lock . '><b>' . esc_html( $p->title ) . '</b><small>' . esc_html( wp_html_excerpt( $a->description, 140, '…' ) ) . '</small></label>';
 		}
 		echo '</div>';
 		if ( $actions && '' === $lock ) {

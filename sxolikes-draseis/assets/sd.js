@@ -577,7 +577,7 @@
 	}
 	function save( el ) {
 		var name = fieldOf( el );
-		if ( ! name || name === 'skills_sent' || name === 'teachers_sent' || el.type === 'hidden' ) {
+		if ( ! name || name === 'skills_sent' || name === 'teachers_sent' || name === 'action_ids_sent' || el.type === 'hidden' ) {
 			return;
 		}
 		var m = name.match( /^order\[(\d+)\]$/ );
@@ -601,12 +601,12 @@
 			send( 'teachers', lines.join( '\n' ) );
 			return;
 		}
-		if ( name === 'skills' ) {
+		if ( name === 'skills' || name === 'action_ids' ) {
 			var vals = [];
-			form.querySelectorAll( 'input[name="skills[]"]:checked' ).forEach( function ( c ) {
+			form.querySelectorAll( 'input[name="' + name + '[]"]:checked' ).forEach( function ( c ) {
 				vals.push( c.value );
 			} );
-			send( 'skills', vals.join( ',' ) );
+			send( name, vals.join( ',' ) );
 			return;
 		}
 		send( name, el.value );
@@ -1132,7 +1132,7 @@
 			var picked = false;
 			if (form) {
 				var sel = form.querySelector('select[name="action_id"]');
-				var rad = form.querySelector('input[name="action_id"][value="' + d.id + '"]');
+				var rad = form.querySelector('input[name="action_id"][value="' + d.id + '"], input[name="action_ids[]"][value="' + d.id + '"]');
 				if (sel) { sel.value = String(d.id); sel.dispatchEvent(new Event('change', { bubbles: true })); picked = true; }
 				if (rad && !rad.disabled) { rad.checked = true; rad.dispatchEvent(new Event('change', { bubbles: true })); picked = true; }
 			}

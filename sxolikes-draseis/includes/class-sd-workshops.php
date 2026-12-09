@@ -130,6 +130,7 @@ class SD_Workshops {
 				'activities'    => '',
 				'material'      => '',
 				'action_id'     => 0,
+				'action_ids'    => '',
 				'citizen_hours' => 0,
 				'visits'        => '',
 				'deliverable'   => '',
@@ -310,17 +311,7 @@ class SD_Workshops {
 		}
 		$cycle  = isset( $_POST['cycle'] ) ? absint( $_POST['cycle'] ) : 0;
 		$skills = isset( $_POST['skills'] ) && is_array( $_POST['skills'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['skills'] ) ) : array();
-		$action = isset( $_POST['action_id'] ) ? absint( $_POST['action_id'] ) : 0;
-		if ( $action ) {
-			// Μόνο ενέργεια σχεδίου του ίδιου έτους που αφορά την τάξη.
-			$valid = false;
-			foreach ( SD_Plans::year_actions( $class->year_id, $class->grade ) as $row ) {
-				if ( (int) $row[2]->id === $action ) {
-					$valid = true;
-				}
-			}
-			$action = $valid ? $action : 0;
-		}
+		$acts = self::valid_action_ids( $class, isset( $_POST['action_ids'] ) && is_array( $_POST['action_ids'] ) ? wp_unslash( $_POST['action_ids'] ) : array() );
 		$data = array(
 			'cycle'         => isset( self::CYCLES[ $cycle ] ) ? $cycle : 0,
 			'title'         => isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '',
@@ -329,7 +320,8 @@ class SD_Workshops {
 			'goals'         => isset( $_POST['goals'] ) ? sanitize_textarea_field( wp_unslash( $_POST['goals'] ) ) : '',
 			'activities'    => isset( $_POST['activities'] ) ? sanitize_textarea_field( wp_unslash( $_POST['activities'] ) ) : '',
 			'material'      => isset( $_POST['material'] ) ? sanitize_text_field( wp_unslash( $_POST['material'] ) ) : '',
-			'action_id'     => $action,
+			'action_id'     => $acts ? $acts[0] : 0,
+			'action_ids'    => implode( ',', $acts ),
 			'citizen_hours' => isset( $_POST['citizen_hours'] ) ? min( 30, absint( $_POST['citizen_hours'] ) ) : 0,
 			'visits'        => isset( $_POST['visits'] ) ? sanitize_textarea_field( wp_unslash( $_POST['visits'] ) ) : '',
 			'deliverable'   => isset( $_POST['deliverable'] ) ? sanitize_text_field( wp_unslash( $_POST['deliverable'] ) ) : '',
@@ -365,6 +357,46 @@ class SD_Workshops {
 		);
 		$label = $s ? self::STATUS[ $s ] : 'Δεν έχει ξεκινήσει';
 		return '<span class="sd-badge ' . esc_attr( $cls[ $s ] ?? '' ) . '">' . esc_html( $label ) . '</span>';
+	}
+
+	/** Οι ενέργειες Σχεδίων Δράσης μιας ενότητας του 1Α (μπορεί να είναι περισσότερες από μία). */
+	public static function action_ids( $u ) {
+		if ( ! $u ) {
+			return array();
+		}
+		$ids = array_filter( array_map( 'absint', explode( ',', (string) ( $u->action_ids ?? '' ) ) ) );
+		if ( ! $ids && ! empty( $u->action_id ) ) {
+			$ids = array( (int) $u->action_id );
+		}
+		return array_values( array_unique( $ids ) );
+	}
+
+	/** Κρατά μόνο ενέργειες σχεδίων του ίδιου έτους που αφορούν την τάξη. */
+	public static function valid_action_ids( $class, $ids ) {
+		$ok = array();
+		foreach ( SD_Plans::year_actions( $class->year_id, $class->grade ) as $row ) {
+			$ok[ (int) $row[2]->id ] = true;
+		}
+		$out = array();
+		foreach ( (array) $ids as $id ) {
+			$id = absint( $id );
+			if ( $id && isset( $ok[ $id ] ) && ! in_array( $id, $out, true ) ) {
+				$out[] = $id;
+			}
+		}
+		return $out;
+	}
+
+	/** Οι ενέργειες μιας ενότητας σε κείμενο, μία ανά γραμμή, ή $none. */
+	public static function actions_text( $u, $year_id, $none ) {
+		$l = array();
+		foreach ( self::action_ids( $u ) as $id ) {
+			$x = self::action_label( $id, $year_id );
+			if ( '' !== $x ) {
+				$l[] = $x;
+			}
+		}
+		return $l ? implode( "\n", $l ) : $none;
 	}
 
 	private static function action_label( $action_id, $year_id ) {
@@ -429,7 +461,7 @@ class SD_Workshops {
 			$titled = count( array_filter( $rows, function ( $r ) { return '' !== $r['title']; } ) );
 			foreach ( self::units( $form ) as $u ) {
 				$weeks += (int) $u->weeks;
-				$links += $u->action_id ? 1 : 0;
+				$links += self::action_ids( $u ) ? 1 : 0;
 			}
 			$meta = '<span>' . (int) $weeks . ' εβδομάδες</span><span>' . (int) $titled . '/' . count( $rows ) . ' τίτλοι</span><span>' . (int) $links . '/4 με Σχέδιο Δράσης</span>';
 			echo SD_Docs::fold_open( 'Τμήμα ' . esc_html( SD_Data::class_label( $c ) ) . ' ' . self::status_badge( $form ), $meta, $single, 'id="tmima-' . (int) $c->id . '"' ); // phpcs:ignore WordPress.Security.EscapeOutput
@@ -514,7 +546,7 @@ class SD_Workshops {
 			if ( $u->weeks ) {
 				$meta[] = (int) $u->weeks . ' εβδ.';
 			}
-			$meta[] = $u->action_id ? '<span class="sd-badge sd-badge-ok">με Σχέδιο Δράσης</span>' : '<span class="sd-badge">χωρίς Σχέδιο Δράσης</span>';
+			$meta[] = self::action_ids( $u ) ? '<span class="sd-badge sd-badge-ok">με Σχέδιο Δράσης</span>' : '<span class="sd-badge">χωρίς Σχέδιο Δράσης</span>';
 			echo SD_Docs::fold_open( esc_html( self::UNITS[ $n ] ), implode( ' · ', $meta ), $none_started && 1 === (int) $n, 'id="enotita-' . (int) $n . '" data-fold-one="f1a"' ); // phpcs:ignore WordPress.Security.EscapeOutput
 			echo '<div class="sd-unit">';
 			if ( $edit ) {
@@ -575,23 +607,13 @@ class SD_Workshops {
 		echo '<label class="sd-block">Βασικές δραστηριότητες (3–4)<textarea name="activities" rows="4">' . esc_textarea( $u->activities ) . '</textarea></label>';
 		echo '<label class="sd-block">Υλικό (π.χ. εγκεκριμένο ΠΚΔ του ΙΕΠ) <input name="material" value="' . esc_attr( $u->material ) . '"></label>';
 
-		echo '<label class="sd-block">Σύνδεση με Σχέδιο Δράσης (ενέργεια) <select name="action_id"><option value="0">Δεν συνδέεται</option>';
-		$last_plan = 0;
+		$picked = self::action_ids( $u );
+		echo '<fieldset class="sd-block"><legend>Σύνδεση με Σχέδιο Δράσης (ενέργειες)</legend><span class="sd-fhint">Επιλέξτε όσες ενέργειες υπηρετεί η ενότητα· καμία αν δεν συνδέεται.</span><div class="sd-choices sd-choices-list">';
 		foreach ( $actions as $row ) {
 			list( $p, $g, $a ) = $row;
-			if ( (int) $p->id !== $last_plan ) {
-				if ( $last_plan ) {
-					echo '</optgroup>';
-				}
-				echo '<optgroup label="' . esc_attr( trim( $p->code . ' ' . $p->title ) ) . '">';
-				$last_plan = (int) $p->id;
-			}
-			echo '<option value="' . (int) $a->id . '"' . selected( (int) $u->action_id, (int) $a->id, false ) . '>' . esc_html( self::short_action( $p, $g, $a ) ) . '</option>';
+			echo '<label class="sd-choice"><input type="checkbox" name="action_ids[]" value="' . (int) $a->id . '"' . ( in_array( (int) $a->id, $picked, true ) ? ' checked' : '' ) . '><b>' . esc_html( trim( $p->code . ' ' . $p->title ) ) . '</b><small>' . esc_html( self::short_action( $p, $g, $a ) ) . '</small></label>';
 		}
-		if ( $last_plan ) {
-			echo '</optgroup>';
-		}
-		echo '</select></label>';
+		echo '</div></fieldset>';
 		if ( ! $actions ) {
 			echo '<p class="sd-help">Δεν υπάρχουν ακόμη ενέργειες Σχεδίων Δράσης που να αφορούν αυτή την τάξη.</p>';
 		} else {
@@ -624,7 +646,7 @@ class SD_Workshops {
 			'Βασικοί στόχοι'      => $u->goals,
 			'Βασικές δραστηριότητες' => $u->activities,
 			'Υλικό'               => $u->material,
-			'Σχέδιο Δράσης'       => $u->action_id ? self::action_label( $u->action_id, $class->year_id ) : 'Δεν συνδέεται',
+			'Σχέδιο Δράσης'       => self::actions_text( $u, $class->year_id, 'Δεν συνδέεται' ),
 			'Ώρες Ενεργού Πολίτη' => $u->citizen_hours ? $u->citizen_hours . ' ώρες' : 'Όχι',
 			'Επισκέψεις / φορείς' => $u->visits,
 			'Παραδοτέο / τεκμήριο' => $u->deliverable,
@@ -690,7 +712,7 @@ class SD_Workshops {
 				return $u->material;
 			},
 			'Σχέδιο Δράσης σχολείου' => function ( $u ) use ( $class ) {
-				return $u->action_id ? self::action_label( $u->action_id, $class->year_id ) : 'Καμία';
+				return self::actions_text( $u, $class->year_id, 'Καμία' );
 			},
 			'Ώρες για Δράση Ενεργού Πολίτη' => function ( $u ) {
 				return $u->citizen_hours ? 'Ναι: ' . $u->citizen_hours . ' ώρες' : 'Όχι';
@@ -752,7 +774,7 @@ class SD_Workshops {
 				return $u->material;
 			},
 			'Σχέδιο Δράσης σχολείου'        => function ( $u ) use ( $class ) {
-				return $u->action_id ? self::action_label( $u->action_id, $class->year_id ) : 'Καμία';
+				return self::actions_text( $u, $class->year_id, 'Καμία' );
 			},
 			'Ώρες για Δράση Ενεργού Πολίτη' => function ( $u ) {
 				return $u->citizen_hours ? 'Ναι: ' . $u->citizen_hours . ' ώρες' : 'Όχι';
